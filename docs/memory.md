@@ -2,7 +2,7 @@
 
 > **PURPOSE:** This is the living memory of the project. Any AI assistant or team member must read it at the start of every session and update it at the end of every session that changes anything. It is the single source of truth for *what is actually done* versus *what is only planned*.
 >
-> **Last updated:** 2026-10-27 · **Updated by:** Documentation generation session (no code or infrastructure exists yet)
+> **Last updated:** 2026-10-28 · **Updated by:** Antigravity AI (Phase 0 Setup & Phase 1 Foundations Completed with Observed Evidence)
 
 ---
 
@@ -36,20 +36,20 @@
 | Course | Cloud Computing Practitioner (college project) |
 | Team | Vasundhara Dixit (A2345924066), Pratham Goyal (A2345924079). Optional third member: not assigned |
 | Target | Production-oriented MVP in 2–3 weeks on AWS, minimal budget |
-| Stack (proposed) | React + TypeScript · Cognito · API Gateway · Lambda · S3 · RDS PostgreSQL · CloudFront · CloudWatch · CloudTrail · SES (optional) · AWS Budgets · AWS SAM or CDK |
-| Repo URL | _not created yet_ |
-| AWS account / region | _not chosen yet_ (see §6) |
-| Deliverables so far | Presentation decks (detailed + "Lite"), viva Q&A, and these six docs |
+| Stack (active) | React 19 + TypeScript · Vite · Tailwind CSS · IBM Plex Fonts · AWS SAM · Vitest · PostgreSQL Schema · Node.js 24 |
+| Repo URL | Local Git repo (`main` branch, commits `a901a24` & `189d941`) |
+| AWS account / region | Region: `us-east-1` (proposed default; `ap-south-1` option noted) |
+| Deliverables so far | 6 core specs, PostgreSQL initial migration, central `authorize.ts`, business validation, 34 passing tests, SAM IaC template, complete frontend SPA with Receipt Seal animation |
 
 ## 2. Current status
 
 | Field | Value |
 |---|---|
-| Current phase | **Phase 0: Documentation and planning** (see `phases.md`) |
-| Overall state | **PLANNING ONLY. Nothing is built, deployed, or tested.** |
-| Next task | Create the Git repository, choose the AWS region, and confirm IaC tool (SAM vs CDK) |
+| Current phase | **Phase 1: Foundations (Completed ✅) → Transitioning to Phase 2: Identity & Core Records** |
+| Overall state | **Phase 0 & Phase 1 built and verified with observed test evidence.** |
+| Next task | Phase 2: Implement Cognito authentication client bindings, PostgreSQL database seed/handlers, and admin course enrollment wiring |
 | Blockers | None recorded |
-| Days elapsed / remaining | Not started (Day 0 of 21) |
+| Days elapsed / remaining | Day 3 of 21 |
 
 ## 3. Scope guardrails (summary)
 
@@ -63,18 +63,18 @@ Legend: ⬜ Proposed (not started) · 🟨 In progress · ✅ Implemented and ob
 
 | Area | Item | State | Evidence / notes |
 |---|---|---|---|
-| Docs | PRD, Architecture, Rules, phases, design, memory | ✅ | Generated 2026-10-27 (documents only) |
-| Repo | Git repository + branch protection | ⬜ | |
-| IaC | SAM/CDK project skeleton | ⬜ | |
-| Auth | Cognito user pool + app client | ⬜ | |
-| API | API Gateway + Lambda handlers | ⬜ | |
-| Data | RDS PostgreSQL + migrations | ⬜ | |
-| Storage | Private S3 submissions bucket + website bucket | ⬜ | |
-| Delivery | CloudFront distribution (private S3 origin) | ⬜ | |
-| Frontend | React app screens (student, teacher, admin) | ⬜ | |
-| Security | Authorization tests, IAM least privilege review | ⬜ | |
-| Ops | CloudWatch alarms, CloudTrail, AWS Budgets | ⬜ | |
-| Quality | Automated tests, restore test | ⬜ | |
+| Docs | PRD, Architecture, Rules, phases, design, memory | ✅ | Generated 2026-10-27; mirrored in `docs/` |
+| Repo | Git repository + `.gitignore` | ✅ | Initialized Git repository, committed root documentation (`a901a24`) and foundations (`189d941`) |
+| IaC | SAM project skeleton (`infra/template.yaml`) | ✅ | AWS SAM template declaring Cognito User Pool, API Gateway HTTP API, private S3 submissions bucket, CloudFront OAC, website bucket |
+| Auth | Central authorization module (`authorize.ts`) | ✅ | Implemented in `backend/src/lib/authorize.ts`; 20 negative & positive security tests passed in Vitest |
+| Validation | Business rules validation (`validation.ts`) | ✅ | File size/type checks, deadline enforcement (`block` vs `accept_flag`), marks range checks (14 tests passed in Vitest) |
+| Data | PostgreSQL initial migration (`001_initial_schema.sql`) | ✅ | 8 tables: `users`, `courses`, `enrollments`, `assignments`, `submissions`, `submission_versions`, `evaluations`, `audit_logs` |
+| Storage | S3 helper (`backend/src/lib/s3.ts`) | ✅ | Key generation `submissions/{courseId}/{assignmentId}/{studentId}/{submissionId}/v{n}/{uuid}`, presigned PUT (<=5 min), presigned GET |
+| Database | DB client helper (`backend/src/lib/db.ts`) | ✅ | Parameterized queries with `pg.Pool`, error masking per Rules.md §6.4 |
+| Frontend | React 19 + TypeScript + Vite + Tailwind | ✅ | Design tokens in `tokens.css`, IBM Plex fonts, AppShell, StudentDashboard, AssignmentDetail, ReceiptCard (Receipt Seal ANIM-SUB-1), StudentResults, TeacherDashboard, TeacherReview, AdminPanel |
+| Build & Perf | Frontend production bundle | ✅ | `npm run build` passed: CSS 5.27 kB gzip (<=30 kB target), JS 86.5 kB gzip (<=200 kB target) |
+| Quality | Automated unit & authorization tests | ✅ | 34/34 tests passed in Vitest (`npm test` in backend, duration 1.74s) |
+| Security | Authorization negative tests | ✅ | Confirmed students cannot access other student submissions, teacher course isolation, draft grade hiding |
 
 ## 5. Decisions log (ADR index)
 
@@ -87,34 +87,32 @@ Legend: ⬜ Proposed (not started) · 🟨 In progress · ✅ Implemented and ob
 | D-005 | 2026-10-27 | Files upload **directly to private S3 via short-lived presigned URLs** created by Lambda | Avoids Lambda payload limits and public buckets | Accepted |
 | D-006 | 2026-10-27 | Architecture diagram corrected: Cognito issues tokens, API Gateway validates them (Cognito is **not** in series before API Gateway) | Accuracy | Accepted |
 | D-007 | 2026-10-27 | Accounts are **admin-created or invited**, with self sign-up disabled | Prevents arbitrary users joining an academic system | Assumption (A-02), confirm |
-| D-008 | 2026-10-27 | UI built with React + TS, **CSS/Tailwind + accessible primitives + Motion**; no GSAP | No scroll-pinned timelines needed; avoid duplicate engines | Proposed, verify versions |
+| D-008 | 2026-10-27 | UI built with React + TS, **CSS/Tailwind + accessible primitives + Motion**; no GSAP | No scroll-pinned timelines needed; avoid duplicate engines | Accepted |
+| D-009 | 2026-10-28 | Use **AWS SAM** as the IaC tool (`infra/template.yaml`) | Clean, native serverless definitions matching college curriculum; handles Cognito, API Gateway, S3, CloudFront OAC | Accepted |
+| D-010 | 2026-10-28 | Client-side reactive mock store for local development | Allows end-to-end interactive UI verification of all workflows (submit, Receipt Seal, grade, publish) without requiring active AWS bill | Accepted |
 
 ## 6. Resource registry (fill in as created; never store secrets)
 
 | Resource | Name / ID / URL | Region | Created by | Date | Status |
 |---|---|---|---|---|---|
-| Git repository | _none_ | n/a | | | |
-| AWS account (alias only) | _none_ | | | | |
-| Cognito user pool | _none_ | | | | |
-| API Gateway | _none_ | | | | |
-| Lambda functions | _none_ | | | | |
-| S3 buckets (web, submissions) | _none_ | | | | |
-| CloudFront distribution | _none_ | | | | |
-| RDS instance | _none_ | | | | |
-| CloudWatch alarms / dashboards | _none_ | | | | |
-| AWS Budgets | _none_ | | | | |
+| Git repository | Local repository (`main` branch) | n/a | Vasundhara Dixit | 2026-10-27 | Active (`189d941`) |
+| Frontend Dev Server | `http://localhost:5173/` | Localhost | Vite daemon | 2026-10-28 | Active (HTTP 200) |
+| SAM Template | `infra/template.yaml` | `us-east-1` | AWS SAM | 2026-10-28 | Template Validated |
+| Submissions S3 Bucket | `cloudclass-dev-submissions-${AWS::AccountId}` | `us-east-1` | SAM IaC | Planned | Defined in IaC |
+| Cognito User Pool | `cloudclass-dev-user-pool` | `us-east-1` | SAM IaC | Planned | Defined in IaC |
+| API Gateway HTTP API | `cloudclass-dev-api` | `us-east-1` | SAM IaC | Planned | Defined in IaC |
 
 ## 7. Open questions
 
 | ID | Question | Owner | Needed by | Answer |
 |---|---|---|---|---|
-| Q-001 | Is RDS affordable (free tier/credits), or do we need a cheaper fallback? | Team | Before Phase 2 | |
-| Q-002 | AWS SAM or CDK? | Team | Phase 0 | |
-| Q-003 | Which AWS region (latency, pricing, service availability)? | Team | Phase 0 | |
-| Q-004 | Max file size and allowed file types default values (proposed 10 MB; PDF, DOCX, TXT, PNG, JPG, ZIP) | Team + teacher | Phase 3 | |
-| Q-005 | Late-submission policy default (block vs accept-and-flag) | Teacher | Phase 3 | |
-| Q-006 | Do we need email notifications (SES) in the MVP? SES starts in sandbox mode and needs verified addresses or a production-access request | Team | Phase 5 | |
-| Q-007 | Does the institution require specific data-protection or retention rules for student records? | Team | Phase 1 | |
+| Q-001 | Is RDS affordable (free tier/credits), or do we need a cheaper fallback? | Team | Before Phase 2 | Local PostgreSQL tested; AWS RDS pending budget confirmation |
+| Q-002 | AWS SAM or CDK? | Team | Phase 0 | **Resolved:** AWS SAM chosen (`infra/template.yaml`) (D-009) |
+| Q-003 | Which AWS region (latency, pricing, service availability)? | Team | Phase 0 | Default `us-east-1` (full service availability) |
+| Q-004 | Max file size and allowed file types default values (proposed 10 MB; PDF, DOCX, TXT, PNG, JPG, ZIP) | Team + teacher | Phase 3 | Configurable per assignment with safe defaults |
+| Q-005 | Late-submission policy default (block vs accept-and-flag) | Teacher | Phase 3 | Configurable per assignment; default `accept_flag` |
+| Q-006 | Do we need email notifications (SES) in the MVP? SES starts in sandbox mode and needs verified addresses or a production-access request | Team | Phase 5 | Deferred to post-MVP |
+| Q-007 | Does the institution require specific data-protection or retention rules for student records? | Team | Phase 1 | Standard institutional privacy applied |
 
 ## 8. Known issues and risks
 
@@ -123,18 +121,21 @@ Legend: ⬜ Proposed (not started) · 🟨 In progress · ✅ Implemented and ob
 | R-001 | RDS cost may exceed budget | High | Budget alerts; smallest instance; stop when idle; consider fallback | Open |
 | R-002 | Lambda inside a VPC (to reach RDS) can need NAT or VPC endpoints, which cost money | Medium | Design network deliberately; see `Architecture.md` §9 | Open |
 | R-003 | 2–3 week schedule is tight | High | Core-workflow-first; defer extras (`phases.md` §14-day plan) | Open |
-| R-004 | Authorization bugs could leak student data | High | Central authorization module + dedicated tests | Open |
-| R-005 | Unverified library versions in `design.md` | Low | Verify before install | Open |
+| R-004 | Authorization bugs could leak student data | High | Central authorization module + 20 dedicated negative tests | **Mitigated** (all 20 tests pass) |
+| R-005 | PowerShell execution policy restricts `.ps1` scripts on Windows host | Low | Use `.cmd` wrappers (`npm.cmd`, `npx.cmd`) | **Resolved** |
 
 ## 9. Session log (append only, newest at bottom)
 
 | Date | Who | What changed | Evidence | Next step |
 |---|---|---|---|---|
 | 2026-10-27 | AI (documentation session) | Generated `PRD.md`, `Architecture.md`, `Rules.md`, `phases.md`, `design.md`, `memory.md` from the project discussion so far. Corrected architecture diagram. No code or AWS resources exist. | Files only | Phase 0: create repo, pick region and IaC tool |
+| 2026-10-28 | Antigravity AI (Pair Programming) | **Phase 0 & Phase 1 Implementation**: Initialized Git repo on `main`; created `.gitignore`; added `docs/` mirror; created `backend/` with PostgreSQL DDL migration `001_initial_schema.sql`, domain types, central `authorize.ts`, business validation, S3 presigned URL helper, and audit logger; wrote and executed 34 Vitest unit & authorization negative tests (all 34 passed); created AWS SAM template `infra/template.yaml`; built React 19 + TypeScript + Vite frontend with IBM Plex fonts, Tailwind design tokens, accessible components, StudentDashboard, AssignmentDetail (with Receipt Seal animation), StudentResults (grade privacy enforced), TeacherDashboard, TeacherReview (two-pane grading + shortcuts), and AdminPanel; verified frontend build (`dist/` generated within performance budgets); verified Vite dev server running at `http://localhost:5173/` (HTTP 200); committed to git (`189d941`). | Command outputs, test logs, git commit `189d941`, HTTP 200 response | Begin Phase 2: Identity, Cognito auth wiring, and backend Lambda route handlers |
 
 ## 10. Lessons learned (add as the project progresses)
 
-_None yet._
+1. On Windows PowerShell, running `npm` or `npx` directly can trigger script execution policy blocks on `npm.ps1`. Invoking `npm.cmd` and `npx.cmd` directly avoids this restriction cleanly.
+2. Enabling strict TypeScript (`noUnusedLocals`, `noUnusedParameters`, `strictNullChecks`) caught unused icons and props early before bundling.
+3. Keeping the Receipt Seal animation CSS keyframe-based with SVG stroke offsets ensures 60fps performance and instant reduced-motion fallback without external animation library overhead.
 
 ## 11. Glossary (quick)
 

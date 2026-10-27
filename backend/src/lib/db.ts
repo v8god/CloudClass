@@ -15,6 +15,18 @@ const { Pool } = pg;
 
 let pool: pg.Pool | null = null;
 
+export interface QueryResult<T> {
+  rows: T[];
+  rowCount: number;
+}
+
+export interface DatabaseClient {
+  query<T = unknown>(
+    text: string,
+    params?: unknown[]
+  ): Promise<QueryResult<T>>;
+}
+
 export function getDatabasePool(): pg.Pool {
   if (!pool) {
     pool = new Pool({
@@ -37,25 +49,41 @@ export function getDatabasePool(): pg.Pool {
 }
 
 /**
- * Execute a parameterized query with safe error handling.
+ * Default production PostgreSQL client.
  */
-export async function executeQuery<T extends pg.QueryResultRow = pg.QueryResultRow>(
+export const postgresClient: DatabaseClient = {
+  async query<T = unknown>(
+    text: string,
+    params: unknown[] = []
+  ): Promise<QueryResult<T>> {
+    const clientPool = getDatabasePool();
+    try {
+      const result = await clientPool.query(text, params);
+      return {
+        rows: result.rows as T[],
+        rowCount: result.rowCount || 0,
+      };
+    } catch (err: unknown) {
+      console.error('Database query error:', {
+        queryText: text,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      // Never leak database errors to client
+      throw new AppError(
+        'DATABASE_ERROR',
+        'An unexpected database error occurred. Please try again.',
+        500
+      );
+    }
+  },
+};
+
+/**
+ * Execute a parameterized query with safe error handling using default client.
+ */
+export async function executeQuery<T = unknown>(
   text: string,
   params: unknown[] = []
-): Promise<pg.QueryResult<T>> {
-  const clientPool = getDatabasePool();
-  try {
-    return await clientPool.query<T>(text, params);
-  } catch (err: unknown) {
-    console.error('Database query error:', {
-      queryText: text,
-      error: err instanceof Error ? err.message : String(err),
-    });
-    // Never leak database errors to client
-    throw new AppError(
-      'DATABASE_ERROR',
-      'An unexpected database error occurred. Please try again.',
-      500
-    );
-  }
+): Promise<QueryResult<T>> {
+  return postgresClient.query<T>(text, params);
 }

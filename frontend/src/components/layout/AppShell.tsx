@@ -8,6 +8,7 @@ import {
   Sun,
   Moon,
   FileText,
+  LogOut,
 } from 'lucide-react';
 import { clsx } from 'clsx';
 
@@ -21,6 +22,7 @@ interface AppShellProps {
   onNavigate: (path: string) => void;
   userEmail?: string;
   userName?: string;
+  onSignOut?: () => void;
 }
 
 export const AppShell: React.FC<AppShellProps> = ({
@@ -31,6 +33,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   onNavigate,
   userEmail = 'vasundhara@cloudclass.edu',
   userName = 'Vasundhara Dixit',
+  onSignOut,
 }) => {
   const [isDarkMode, setIsDarkMode] = useState(false);
 
@@ -159,6 +162,18 @@ export const AppShell: React.FC<AppShellProps> = ({
                 <p className="text-[11px] text-text-muted capitalize">{activeRole}</p>
               </div>
             </div>
+
+            {/* Sign Out Button */}
+            {onSignOut && (
+              <button
+                onClick={onSignOut}
+                className="p-2 rounded-md hover:bg-bg text-text-muted hover:text-danger transition-colors"
+                title="Sign out of CloudClass"
+                aria-label="Sign out"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            )}
           </div>
         </div>
 

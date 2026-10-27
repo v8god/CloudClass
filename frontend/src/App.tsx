@@ -6,6 +6,8 @@ import { StudentResults } from './pages/StudentResults.js';
 import { TeacherDashboard } from './pages/TeacherDashboard.js';
 import { TeacherReview } from './pages/TeacherReview.js';
 import { AdminPanel } from './pages/AdminPanel.js';
+import { SignIn } from './pages/SignIn.js';
+import { authService, AuthUser, DEMO_CREDENTIALS } from './lib/auth.js';
 import {
   INITIAL_ASSIGNMENTS,
   INITIAL_SUBMISSIONS,
@@ -16,7 +18,11 @@ import {
 } from './lib/mockData.js';
 
 export const App: React.FC = () => {
-  const [activeRole, setActiveRole] = useState<ActiveRole>('student');
+  // Authentication State (Cognito session simulation per Architecture.md §4.2)
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(
+    authService.getCurrentUser() || DEMO_CREDENTIALS['vasundhara@cloudclass.edu']!
+  );
+  const [activeRole, setActiveRole] = useState<ActiveRole>(currentUser?.role || 'student');
   const [currentPath, setCurrentPath] = useState<string>('/student');
   const [selectedAssignmentId, setSelectedAssignmentId] = useState<string>('asg-01');
 
@@ -25,14 +31,10 @@ export const App: React.FC = () => {
   const [submissions, setSubmissions] = useState<MockSubmission[]>(INITIAL_SUBMISSIONS);
   const [auditLogs, setAuditLogs] = useState<MockAuditEntry[]>(INITIAL_AUDIT_LOGS);
 
-  // Active student identity for testing
-  const studentId = 'student-01';
-  const studentName = 'Vasundhara Dixit';
-
   const addAuditLog = (action: string, target: string, actorRole = activeRole) => {
     const actorName =
       actorRole === 'student'
-        ? 'Vasundhara Dixit (student)'
+        ? `${currentUser?.fullName || 'Student'} (student)`
         : actorRole === 'teacher'
         ? 'Prof. Pratham Goyal (teacher)'
         : 'System Admin';
@@ -49,11 +51,35 @@ export const App: React.FC = () => {
 
   const handleRoleChange = (newRole: ActiveRole) => {
     setActiveRole(newRole);
+    // Sync current user with role preset for consistent session
+    const roleEmails: Record<ActiveRole, string> = {
+      student: 'vasundhara@cloudclass.edu',
+      teacher: 'pratham@cloudclass.edu',
+      admin: 'admin@cloudclass.edu',
+    };
+    const userForRole = DEMO_CREDENTIALS[roleEmails[newRole]];
+    if (userForRole) setCurrentUser(userForRole);
     setCurrentPath(`/${newRole}`);
   };
 
   const handleNavigate = (path: string) => {
     setCurrentPath(path);
+  };
+
+  const handleSignInSuccess = (user: AuthUser) => {
+    setCurrentUser(user);
+    setActiveRole(user.role);
+    setCurrentPath(`/${user.role}`);
+    addAuditLog('USER_AUTHENTICATED', `User ${user.email} signed in via Cognito`, user.role);
+  };
+
+  const handleSignOut = async () => {
+    if (currentUser) {
+      addAuditLog('USER_SIGNED_OUT', `User ${currentUser.email} ended session`, currentUser.role);
+    }
+    await authService.signOut();
+    setCurrentUser(null);
+    setCurrentPath('/signin');
   };
 
   const handleOpenAssignment = (assignmentId: string) => {
@@ -75,6 +101,9 @@ export const App: React.FC = () => {
     if (isLate && assignment.latePolicy === 'block') {
       throw new Error('Late submissions are blocked for this assignment.');
     }
+
+    const studentId = currentUser?.id || 'c0000000-0000-0000-0000-000000000001';
+    const studentName = currentUser?.fullName || 'Vasundhara Dixit';
 
     const existingSub = submissions.find(
       (s) => s.assignmentId === assignment.id && s.studentId === studentId
@@ -126,7 +155,7 @@ export const App: React.FC = () => {
           evaluation: {
             marks,
             feedback,
-            gradedBy: 'Prof. Pratham Goyal',
+            gradedBy: currentUser?.fullName || 'Prof. Pratham Goyal',
             publishedAt: publishNow ? new Date().toISOString() : null,
           },
         };
@@ -183,8 +212,13 @@ export const App: React.FC = () => {
   const currentAssignment =
     assignments.find((a) => a.id === selectedAssignmentId) || assignments[0]!;
   const currentSubmission = submissions.find(
-    (s) => s.assignmentId === currentAssignment.id && s.studentId === studentId
+    (s) => s.assignmentId === currentAssignment.id && s.studentId === (currentUser?.id || 'student-01')
   );
+
+  // If unauthenticated or navigating to /signin, display SignIn screen
+  if (!currentUser || currentPath === '/signin') {
+    return <SignIn onSuccess={handleSignInSuccess} />;
+  }
 
   return (
     <AppShell
@@ -192,15 +226,16 @@ export const App: React.FC = () => {
       onRoleChange={handleRoleChange}
       currentPath={currentPath}
       onNavigate={handleNavigate}
-      userName={activeRole === 'teacher' ? 'Prof. Pratham Goyal' : activeRole === 'admin' ? 'System Administrator' : 'Vasundhara Dixit'}
-      userEmail={activeRole === 'teacher' ? 'pratham@cloudclass.edu' : activeRole === 'admin' ? 'admin@cloudclass.edu' : 'vasundhara@cloudclass.edu'}
+      userName={currentUser.fullName}
+      userEmail={currentUser.email}
+      onSignOut={handleSignOut}
     >
       {/* Route matching */}
       {currentPath === '/student' && (
         <StudentDashboard
           assignments={assignments}
           submissions={submissions}
-          studentId={studentId}
+          studentId={currentUser.id}
           onOpenAssignment={handleOpenAssignment}
         />
       )}
@@ -218,7 +253,7 @@ export const App: React.FC = () => {
         <StudentResults
           assignments={assignments}
           submissions={submissions}
-          studentId={studentId}
+          studentId={currentUser.id}
         />
       )}
 

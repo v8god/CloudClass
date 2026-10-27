@@ -1,0 +1,191 @@
+/**
+ * CloudClass Design System Tokens
+ * Source of Truth: design.md §6 (Colours), §7 (Typography), §8 (Spacing), §12.2 (Motion)
+ */
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* =========================================================================
+   * Light Theme (Default) - Contrast pairs verified per design.md §6
+   * ========================================================================= */
+  --color-bg: #F6F8FB;            /* Page background */
+  --color-surface: #FFFFFF;       /* Cards, tables, inputs */
+  --color-border: #D5DDE8;        /* Decorative dividers */
+  --color-border-strong: #76859B; /* Input boundaries, dropzone (contrast >= 3:1) */
+  --color-text-primary: #0B1F3A;  /* Headings, body (contrast 16.52:1) */
+  --color-text-secondary: #3E4C63;/* Supporting text */
+  --color-text-muted: #566379;    /* Meta text, timestamps (contrast 6.08:1) */
+  --color-accent: #1F5FBF;        /* Primary action, links, focus (contrast 6.09:1) */
+  --color-on-accent: #FFFFFF;     /* Text on accent fill */
+  --color-signal: #22B8E6;        /* Brand highlight, progress, seal ring */
+  --color-success: #1B7F55;       /* Success text/icon */
+  --color-success-tint: #E3F4EA;  /* Success badge background */
+  --color-danger: #B42318;        /* Errors, late badge */
+  --color-danger-tint: #FDECEA;   /* Error badge background */
+  --color-warning-text: #8A5300;  /* Due soon text */
+  --color-warning-tint: #FFF4DC;  /* Due soon badge background */
+
+  /* =========================================================================
+   * Motion Tokens per design.md §12.2
+   * ========================================================================= */
+  --dur-instant: 100ms;
+  --dur-fast: 160ms;
+  --dur-base: 240ms;
+  --dur-slow: 480ms;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-in: cubic-bezier(0.64, 0, 0.78, 0);
+
+  /* Spacing Scale per design.md §8 (Base 4px) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 40px;
+  --space-9: 48px;
+  --space-10: 64px;
+
+  /* Focus ring per design.md §14 */
+  --focus-ring: 0 0 0 2px var(--color-bg), 0 0 0 4px var(--color-accent);
+}
+
+.dark {
+  /* =========================================================================
+   * Dark Theme - Verified per design.md §6
+   * ========================================================================= */
+  --color-bg: #0A1A30;
+  --color-surface: #11294A;
+  --color-border: #24406A;
+  --color-border-strong: #6C84A8;
+  --color-text-primary: #E8EEF7;
+  --color-text-secondary: #A9B8CE;
+  --color-text-muted: #8298B8;
+  --color-accent: #4DB8F0;
+  --color-on-accent: #0A1A30;
+  --color-signal: #22B8E6;
+  --color-success: #5FD39A;
+  --color-success-tint: rgba(95, 211, 154, 0.15);
+  --color-danger: #FF8A80;
+  --color-danger-tint: rgba(255, 138, 128, 0.15);
+  --color-warning-text: #F5B544;
+  --color-warning-tint: rgba(245, 181, 68, 0.15);
+  --focus-ring: 0 0 0 2px var(--color-bg), 0 0 0 4px var(--color-accent);
+}
+
+/* Base resets & typography */
+body {
+  font-family: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  color: var(--color-text-primary);
+  background-color: var(--color-bg);
+}
+
+h1, h2, .font-serif {
+  font-family: 'IBM Plex Serif', Georgia, serif;
+}
+
+code, pre, .font-mono, [data-mono] {
+  font-family: 'IBM Plex Mono', ui-monospace, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Interactive focus indicators per design.md §14 */
+:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* =========================================================================
+ * ANIM-SUB-1: Receipt Seal Animation Sequence (design.md §12.4)
+ * ========================================================================= */
+@keyframes sealCardEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes sealDrawRing {
+  0% {
+    stroke-dashoffset: 140;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes sealDrawCheck {
+  0% {
+    stroke-dashoffset: 50;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes sealRowFade {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-seal-card {
+  animation: sealCardEnter var(--dur-slow) var(--ease-out) forwards;
+}
+
+.animate-seal-ring {
+  stroke-dasharray: 140;
+  stroke-dashoffset: 140;
+  animation: sealDrawRing 300ms var(--ease-out) 320ms forwards;
+}
+
+.animate-seal-check {
+  stroke-dasharray: 50;
+  stroke-dashoffset: 50;
+  animation: sealDrawCheck 240ms var(--ease-out) 440ms forwards;
+}
+
+.animate-seal-row-1 { animation: sealRowFade 240ms var(--ease-out) 520ms forwards; opacity: 0; }
+.animate-seal-row-2 { animation: sealRowFade 240ms var(--ease-out) 580ms forwards; opacity: 0; }
+.animate-seal-row-3 { animation: sealRowFade 240ms var(--ease-out) 640ms forwards; opacity: 0; }
+.animate-seal-row-4 { animation: sealRowFade 240ms var(--ease-out) 700ms forwards; opacity: 0; }
+.animate-seal-row-5 { animation: sealRowFade 240ms var(--ease-out) 760ms forwards; opacity: 0; }
+.animate-seal-row-6 { animation: sealRowFade 240ms var(--ease-out) 820ms forwards; opacity: 0; }
+
+/* Reduced motion accessibility rule per design.md §14 */
+@media (prefers-reduced-motion: reduce) {
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .animate-seal-ring, .animate-seal-check {
+    stroke-dashoffset: 0 !important;
+  }
+
+  .animate-seal-row-1,
+  .animate-seal-row-2,
+  .animate-seal-row-3,
+  .animate-seal-row-4,
+  .animate-seal-row-5,
+  .animate-seal-row-6 {
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}

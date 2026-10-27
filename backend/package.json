@@ -1,0 +1,35 @@
+{
+  "name": "cloudclass-backend",
+  "version": "0.1.0",
+  "description": "CloudClass Lambda Backend Services and Shared Domain Modules",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "tsc",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "type-check": "tsc --noEmit"
+  },
+  "keywords": [
+    "cloudclass",
+    "serverless",
+    "lambda",
+    "cognito",
+    "s3",
+    "postgresql"
+  ],
+  "author": "Vasundhara Dixit, Pratham Goyal",
+  "license": "ISC",
+  "dependencies": {
+    "@aws-sdk/client-s3": "^3.750.0",
+    "@aws-sdk/s3-request-presigner": "^3.750.0",
+    "pg": "^8.13.3",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "^8.10.147",
+    "@types/node": "^22.13.9",
+    "@types/pg": "^8.11.11",
+    "typescript": "^5.8.2",
+    "vitest": "^3.0.7"
+  }
+}

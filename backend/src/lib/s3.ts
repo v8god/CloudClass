@@ -13,7 +13,7 @@ import crypto from 'node:crypto';
 import { S3Client, PutObjectCommand, GetObjectCommand, HeadObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
-const PRESIGNED_EXPIRY_SECONDS = 300; // 5 minutes per Rules.md §4.4
+export const PRESIGNED_EXPIRY_SECONDS = 300; // 5 minutes per Rules.md §4.4
 
 export interface GenerateKeyParams {
   courseId: string;
@@ -21,6 +21,24 @@ export interface GenerateKeyParams {
   studentId: string;
   submissionId: string;
   version: number;
+}
+
+export interface StorageService {
+  createPresignedPutUrl(
+    key: string,
+    contentType: string,
+    expiresIn?: number
+  ): Promise<{ uploadUrl: string; key: string; expiresIn: number }>;
+
+  createPresignedGetUrl(
+    key: string,
+    originalFilename: string,
+    expiresIn?: number
+  ): Promise<{ downloadUrl: string; expiresIn: number }>;
+
+  verifyObjectExists(
+    key: string
+  ): Promise<{ exists: boolean; sizeBytes?: number; contentType?: string }>;
 }
 
 /**
@@ -32,7 +50,7 @@ export function generateSubmissionS3Key(params: GenerateKeyParams): string {
   return `submissions/${params.courseId}/${params.assignmentId}/${params.studentId}/${params.submissionId}/v${params.version}/${fileUuid}`;
 }
 
-export class S3StorageService {
+export class S3StorageService implements StorageService {
   private client: S3Client;
   private bucketName: string;
 
@@ -47,9 +65,6 @@ export class S3StorageService {
     });
   }
 
-  /**
-   * Create a short-lived presigned PUT URL for direct browser upload.
-   */
   async createPresignedPutUrl(
     key: string,
     contentType: string,
@@ -69,9 +84,6 @@ export class S3StorageService {
     };
   }
 
-  /**
-   * Create a short-lived presigned GET URL for downloading submissions.
-   */
   async createPresignedGetUrl(
     key: string,
     originalFilename: string,
@@ -91,10 +103,9 @@ export class S3StorageService {
     };
   }
 
-  /**
-   * Verify that an object exists in S3 (used during finalize).
-   */
-  async verifyObjectExists(key: string): Promise<{ exists: boolean; sizeBytes?: number; contentType?: string }> {
+  async verifyObjectExists(
+    key: string
+  ): Promise<{ exists: boolean; sizeBytes?: number; contentType?: string }> {
     try {
       const command = new HeadObjectCommand({
         Bucket: this.bucketName,
@@ -107,12 +118,59 @@ export class S3StorageService {
         contentType: response.ContentType,
       };
     } catch (err: unknown) {
-      // In development or test without live AWS, handle accordingly
       const error = err as { name?: string };
       if (error?.name === 'NotFound' || error?.name === 'NoSuchKey') {
         return { exists: false };
       }
       throw err;
     }
+  }
+}
+
+/**
+ * Mock storage service for unit & integration testing without live AWS.
+ */
+export class MockStorageService implements StorageService {
+  private objects: Map<string, { sizeBytes: number; contentType: string }> = new Map();
+
+  public mockUpload(key: string, sizeBytes: number, contentType: string): void {
+    this.objects.set(key, { sizeBytes, contentType });
+  }
+
+  async createPresignedPutUrl(
+    key: string,
+    _contentType: string,
+    expiresIn = PRESIGNED_EXPIRY_SECONDS
+  ): Promise<{ uploadUrl: string; key: string; expiresIn: number }> {
+    return {
+      uploadUrl: `https://s3.us-east-1.amazonaws.com/mock-submissions/${key}?X-Amz-Expires=${expiresIn}&mock=true`,
+      key,
+      expiresIn,
+    };
+  }
+
+  async createPresignedGetUrl(
+    key: string,
+    originalFilename: string,
+    expiresIn = PRESIGNED_EXPIRY_SECONDS
+  ): Promise<{ downloadUrl: string; expiresIn: number }> {
+    return {
+      downloadUrl: `https://s3.us-east-1.amazonaws.com/mock-submissions/${key}?response-content-disposition=attachment%3Bfilename%3D${encodeURIComponent(originalFilename)}&X-Amz-Expires=${expiresIn}&mock=true`,
+      expiresIn,
+    };
+  }
+
+  async verifyObjectExists(
+    key: string
+  ): Promise<{ exists: boolean; sizeBytes?: number; contentType?: string }> {
+    const obj = this.objects.get(key);
+    if (!obj) {
+      return { exists: false };
+    }
+    return {
+      exists: true,
+      sizeBytes: obj.sizeBytes,
+      contentType: obj.contentType,
+    };
   }
 }

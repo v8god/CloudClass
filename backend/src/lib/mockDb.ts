@@ -281,6 +281,112 @@ export class MockDatabaseClient implements DatabaseClient {
       return { rows: [], rowCount: 0 };
     }
 
+    // 11. Submissions & Versions
+    if (normalized.startsWith('insert into submissions')) {
+      const id = (params[0] as string) || crypto.randomUUID();
+      const assignmentId = params[1] as string;
+      const studentId = params[2] as string;
+      const latestVersion = Number(params[3]);
+      const isLate = Boolean(params[4]);
+
+      // Check if exists
+      const existing = Array.from(this.submissions.values()).find(
+        (s) => s.assignment_id === assignmentId && s.student_id === studentId
+      );
+
+      const sub: Submission = existing
+        ? { ...existing, latest_version: latestVersion, is_late: isLate }
+        : {
+            id,
+            assignment_id: assignmentId,
+            student_id: studentId,
+            latest_version: latestVersion,
+            is_late: isLate,
+            created_at: new Date().toISOString(),
+          };
+
+      this.submissions.set(sub.id, sub);
+      return { rows: [sub] as unknown as T[], rowCount: 1 };
+    }
+
+    if (normalized.includes('from submissions') && normalized.includes('where assignment_id = $1 and student_id = $2')) {
+      const asgId = params[0] as string;
+      const studentId = params[1] as string;
+      const sub = Array.from(this.submissions.values()).find(
+        (s) => s.assignment_id === asgId && s.student_id === studentId
+      );
+      return { rows: (sub ? [sub] : []) as unknown as T[], rowCount: sub ? 1 : 0 };
+    }
+
+    if (normalized.includes('from submissions') && normalized.includes('where s.id = $1')) {
+      const id = params[0] as string;
+      const sub = this.submissions.get(id);
+      if (sub) {
+        const asg = this.assignments.get(sub.assignment_id);
+        const course = asg ? this.courses.get(asg.course_id) : undefined;
+        const row = {
+          ...sub,
+          course_id: asg?.course_id,
+          teacher_id: course?.teacher_id,
+        };
+        return { rows: [row] as unknown as T[], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 0 };
+    }
+
+    if (normalized.includes('from submissions') && normalized.includes('where s.assignment_id = $1')) {
+      const asgId = params[0] as string;
+      const subs = Array.from(this.submissions.values())
+        .filter((s) => s.assignment_id === asgId)
+        .map((s) => {
+          const user = this.users.get(s.student_id);
+          return {
+            ...s,
+            student_name: user?.full_name,
+            student_email: user?.email,
+          };
+        });
+      return { rows: subs as unknown as T[], rowCount: subs.length };
+    }
+
+    if (normalized.startsWith('insert into submission_versions')) {
+      const versionObj: SubmissionVersion = {
+        id: (params[0] as string) || crypto.randomUUID(),
+        submission_id: params[1] as string,
+        version: Number(params[2]),
+        s3_key: params[3] as string,
+        original_filename: params[4] as string,
+        content_type: params[5] as string,
+        size_bytes: Number(params[6]),
+        submitted_at: new Date().toISOString(),
+      };
+      this.submissionVersions.push(versionObj);
+      return { rows: [versionObj] as unknown as T[], rowCount: 1 };
+    }
+
+    if (normalized.includes('from submission_versions') && normalized.includes('where submission_id = $1 and version = $2')) {
+      const subId = params[0] as string;
+      const ver = Number(params[1]);
+      const versionObj = this.submissionVersions.find(
+        (v) => v.submission_id === subId && v.version === ver
+      );
+      return { rows: (versionObj ? [versionObj] : []) as unknown as T[], rowCount: versionObj ? 1 : 0 };
+    }
+
+    if (normalized.includes('from submission_versions') && normalized.includes('where submission_id = $1')) {
+      const subId = params[0] as string;
+      const versions = this.submissionVersions
+        .filter((v) => v.submission_id === subId)
+        .sort((a, b) => b.version - a.version);
+      return { rows: versions as unknown as T[], rowCount: versions.length };
+    }
+
+    if (normalized.includes('from evaluations') && normalized.includes('where submission_id = $1')) {
+      const subId = params[0] as string;
+      const evalObj = this.evaluations.get(subId);
+      return { rows: (evalObj ? [evalObj] : []) as unknown as T[], rowCount: evalObj ? 1 : 0 };
+    }
+
     // 11. Audit logs
     if (normalized.startsWith('insert into audit_logs')) {
       const audit: AuditLog = {

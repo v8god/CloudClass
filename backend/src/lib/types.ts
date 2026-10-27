@@ -136,3 +136,28 @@ export interface PresignedDownloadResponse {
   expires_in_seconds: number;
   filename: string;
 }
+
+export interface StudentResultItem {
+  assignment_id: string;
+  assignment_title: string;
+  max_marks: number;
+  deadline_at: string;
+  course_id: string;
+  course_code: string;
+  course_title: string;
+  submission_id: string | null;
+  latest_version: number | null;
+  is_late: boolean | null;
+  submitted_at: string | null;
+  marks: number | null;
+  feedback: string | null;
+  published_at: string | null;
+  grader_name: string | null;
+}
+
+export interface SaveEvaluationPayload {
+  marks: number;
+  feedback?: string | null;
+  publishNow?: boolean;
+}
+

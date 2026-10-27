@@ -87,3 +87,8 @@ export async function executeQuery<T = unknown>(
 ): Promise<QueryResult<T>> {
   return postgresClient.query<T>(text, params);
 }
+
+export function getDatabaseClient(): DatabaseClient {
+  return postgresClient;
+}
+

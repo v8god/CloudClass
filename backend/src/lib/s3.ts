@@ -137,6 +137,10 @@ export class MockStorageService implements StorageService {
     this.objects.set(key, { sizeBytes, contentType });
   }
 
+  public simulateUpload(key: string, sizeBytes = 1024, contentType = 'application/pdf'): void {
+    this.mockUpload(key, sizeBytes, contentType);
+  }
+
   async createPresignedPutUrl(
     key: string,
     _contentType: string,

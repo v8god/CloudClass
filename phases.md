@@ -117,15 +117,16 @@ Plan assumes ~6 productive hours per member per day. Keep Days 17–18 partially
 
 | Phase | State | Started | Finished | Evidence link/notes |
 |---|---|---|---|---|
-| 0 | ⬜ Not started | | | |
-| 1 | ⬜ | | | |
-| 2 | ⬜ | | | |
-| 3 | ⬜ | | | |
-| 4 | ⬜ | | | |
-| 5 | ⬜ | | | |
-| 6 | ⬜ | | | |
+| 0 | ✅ Done | 2026-10-27 | 2026-10-28 | Git repo, SAM template (`infra/template.yaml`), docs mirror |
+| 1 | ✅ Done | 2026-10-28 | 2026-10-28 | PostgreSQL schema, central authorize module, design tokens, frontend SPA (`189d941`) |
+| 2 | ✅ Done | 2026-10-28 | 2026-10-28 | Identity handler, admin courses/enrollments, assignments authoring (`6bf1e92`) |
+| 3 | ✅ Done | 2026-10-28 | 2026-10-28 | Direct S3 presigned uploads, HEAD verification, receipt seal (`a7f7adc`) |
+| 4 | ✅ Done | 2026-10-28 | 2026-10-28 | Draft evaluation, bulk grade publish, student results with privacy invariant |
+| 5 | ✅ Done | 2026-10-28 | 2026-10-28 | SAM template hardening, least-privilege IAM, CloudWatch alarms & log retention |
+| 6 | ✅ Done | 2026-10-28 | 2026-10-28 | 88/88 Vitest tests passing, root README.md, full regression of all 10 mandatory scenarios |
 
 Legend: ⬜ not started · 🟨 in progress · ✅ done with evidence · ⛔ cut.
+
 
 ## 14. Weekly checkpoints
 

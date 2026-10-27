@@ -4,7 +4,7 @@
  */
 
 import { DatabaseClient, QueryResult } from './db.js';
-import { User, Course, Enrollment, Assignment, Submission, SubmissionVersion, Evaluation, AuditLog } from './types.js';
+import { User, Course, Enrollment, Assignment, Submission, SubmissionVersion, Evaluation, AuditLog, StudentResultItem } from './types.js';
 
 export class MockDatabaseClient implements DatabaseClient {
   public users: Map<string, User> = new Map();
@@ -257,10 +257,22 @@ export class MockDatabaseClient implements DatabaseClient {
       return { rows: asgs as unknown as T[], rowCount: asgs.length };
     }
 
-    if (normalized.includes('from assignments') && (normalized.includes('where id = $1') || normalized.includes(' id = $1'))) {
+    if (
+      normalized.includes('from assignments') &&
+      !normalized.includes('join enrollments') &&
+      (normalized.includes('where id = $1') || normalized.includes('where a.id = $1'))
+    ) {
       const id = params[0] as string;
       const asg = this.assignments.get(id);
-      return { rows: (asg ? [asg] : []) as unknown as T[], rowCount: asg ? 1 : 0 };
+      if (asg) {
+        const course = this.courses.get(asg.course_id);
+        const row = {
+          ...asg,
+          teacher_id: course?.teacher_id,
+        };
+        return { rows: [row] as unknown as T[], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 0 };
     }
 
     if (normalized.startsWith('update assignments')) {
@@ -327,6 +339,7 @@ export class MockDatabaseClient implements DatabaseClient {
         const row = {
           ...sub,
           course_id: asg?.course_id,
+          max_marks: asg?.max_marks,
           teacher_id: course?.teacher_id,
         };
         return { rows: [row] as unknown as T[], rowCount: 1 };
@@ -381,10 +394,113 @@ export class MockDatabaseClient implements DatabaseClient {
       return { rows: versions as unknown as T[], rowCount: versions.length };
     }
 
+    // 11. Evaluations
+    if (normalized.startsWith('insert into evaluations')) {
+      const subId = params[0] as string;
+      const marks = Number(params[1]);
+      const feedback = (params[2] as string) || null;
+      const gradedBy = params[3] as string;
+      const publishedAt = (params[4] as string) || null;
+      const existing = this.evaluations.get(subId);
+      const evalObj: Evaluation = {
+        id: existing ? existing.id : crypto.randomUUID(),
+        submission_id: subId,
+        marks,
+        feedback,
+        graded_by: gradedBy,
+        published_at: publishedAt || (existing ? existing.published_at : null),
+        updated_at: new Date().toISOString(),
+      };
+      this.evaluations.set(subId, evalObj);
+      return { rows: [evalObj] as unknown as T[], rowCount: 1 };
+    }
+
+    if (normalized.startsWith('update evaluations') && normalized.includes('published_at')) {
+      const publishedAt = (params[0] as string) || new Date().toISOString();
+      const updated: Evaluation[] = [];
+      if (normalized.includes('where submission_id = any') || normalized.includes('where submission_id in ($2)')) {
+        const subIds = (Array.isArray(params[1]) ? params[1] : [params[1]]) as string[];
+        for (const subId of subIds) {
+          const ev = this.evaluations.get(subId);
+          if (ev && !ev.published_at) {
+            ev.published_at = publishedAt;
+            ev.updated_at = new Date().toISOString();
+            updated.push(ev);
+          }
+        }
+      } else {
+        // All evaluations for assignment
+        const asgId = (params[1] || params[0]) as string;
+        const subIds = Array.from(this.submissions.values())
+          .filter((s) => s.assignment_id === asgId)
+          .map((s) => s.id);
+        for (const subId of subIds) {
+          const ev = this.evaluations.get(subId);
+          if (ev && !ev.published_at) {
+            ev.published_at = publishedAt;
+            ev.updated_at = new Date().toISOString();
+            updated.push(ev);
+          }
+        }
+      }
+      return { rows: updated as unknown as T[], rowCount: updated.length };
+    }
+
     if (normalized.includes('from evaluations') && normalized.includes('where submission_id = $1')) {
       const subId = params[0] as string;
       const evalObj = this.evaluations.get(subId);
-      return { rows: (evalObj ? [evalObj] : []) as unknown as T[], rowCount: evalObj ? 1 : 0 };
+      if (evalObj) {
+        const grader = this.users.get(evalObj.graded_by);
+        const row = { ...evalObj, grader_name: grader?.full_name };
+        return { rows: [row] as unknown as T[], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 0 };
+    }
+
+    // 12. Student Results Query (joining assignments, courses, enrollments, submissions, evaluations)
+    if (normalized.includes('from assignments a') && normalized.includes('join enrollments en')) {
+      const studentId = params[0] as string;
+      const enrolledCourseIds = this.enrollments
+        .filter((e) => e.student_id === studentId)
+        .map((e) => e.course_id);
+
+      let assignments = Array.from(this.assignments.values()).filter(
+        (a) => enrolledCourseIds.includes(a.course_id) && a.status === 'published'
+      );
+      if (params[1]) {
+        const courseIdFilter = params[1] as string;
+        assignments = assignments.filter((a) => a.course_id === courseIdFilter);
+      }
+
+      const results: StudentResultItem[] = assignments.map((a) => {
+        const course = this.courses.get(a.course_id);
+        const sub = Array.from(this.submissions.values()).find(
+          (s) => s.assignment_id === a.id && s.student_id === studentId
+        );
+        const ev = sub ? this.evaluations.get(sub.id) : undefined;
+        const isPublished = ev && ev.published_at !== null && ev.published_at !== undefined;
+        const grader = isPublished && ev ? this.users.get(ev.graded_by) : undefined;
+
+        return {
+          assignment_id: a.id,
+          assignment_title: a.title,
+          max_marks: a.max_marks,
+          deadline_at: a.deadline_at,
+          course_id: course?.id || a.course_id,
+          course_code: course?.code || '',
+          course_title: course?.title || '',
+          submission_id: sub ? sub.id : null,
+          latest_version: sub ? sub.latest_version : null,
+          is_late: sub ? sub.is_late : null,
+          submitted_at: sub ? sub.created_at : null,
+          marks: isPublished && ev ? ev.marks : null,
+          feedback: isPublished && ev ? ev.feedback : null,
+          published_at: isPublished && ev ? ev.published_at : null,
+          grader_name: grader ? grader.full_name : null,
+        };
+      });
+
+      return { rows: results as unknown as T[], rowCount: results.length };
     }
 
     // 11. Audit logs

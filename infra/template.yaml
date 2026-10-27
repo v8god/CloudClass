@@ -241,6 +241,78 @@ Resources:
               Issuer: !Sub "https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPool}"
         DefaultAuthorizer: CognitoAuthorizer
 
+  # ===========================================================================
+  # 5. Compute Layer (Serverless Node.js 22 Lambda)
+  # Rules.md §4.1: Least-privilege IAM policy; S3 private bucket operations
+  # ===========================================================================
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub "${ProjectName}-${Environment}-api-router"
+      CodeUri: ../backend/dist/
+      Handler: index.handler
+      Description: CloudClass primary API router handling auth, courses, assignments, uploads, and grading
+      Policies:
+        # S3 least-privilege policy per Rules.md §4.1 & §4.3
+        - Statement:
+            - Sid: SubmissionsS3LeastPrivilege
+              Effect: Allow
+              Action:
+                - s3:PutObject
+                - s3:GetObject
+                - s3:HeadObject
+              Resource:
+                - !Sub "arn:aws:s3:::${SubmissionsBucket}/*"
+      Events:
+        DefaultHttpRoute:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /{proxy+}
+            Method: ANY
+
+  # ===========================================================================
+  # 6. Observability & Monitoring (CloudWatch Logs & Alarms)
+  # Architecture.md §13 & Rules.md §4.11
+  # ===========================================================================
+  ApiFunctionLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/${ProjectName}-${Environment}-api-router"
+      RetentionInDays: 14 # Architecture.md §13: 14 days retention to bound storage cost
+
+  LambdaErrorAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${ProjectName}-${Environment}-lambda-errors"
+      AlarmDescription: "Triggers if API Lambda router generates unhandled errors"
+      MetricName: Errors
+      Namespace: AWS/Lambda
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 5
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref ApiFunction
+
+  Api5xxAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${ProjectName}-${Environment}-api-5xx"
+      AlarmDescription: "Triggers if HTTP API Gateway emits 5xx server errors"
+      MetricName: 5xx
+      Namespace: AWS/ApiGateway
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 5
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      Dimensions:
+        - Name: ApiId
+          Value: !Ref HttpApi
+
 Outputs:
   CognitoUserPoolId:
     Description: Cognito User Pool ID
@@ -257,3 +329,7 @@ Outputs:
   WebsiteUrl:
     Description: CloudFront Website Distribution URL
     Value: !Sub "https://${WebsiteDistribution.DomainName}"
+  ApiFunctionArn:
+    Description: Primary API Lambda ARN
+    Value: !GetAtt ApiFunction.Arn
+

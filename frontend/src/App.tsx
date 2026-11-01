@@ -377,7 +377,7 @@ export const App: React.FC = () => {
   // Teacher create assignment handler
   const handleCreateAssignment = async (newAssignmentData: Omit<MockAssignment, 'id'>) => {
     if (currentUser?.role !== 'teacher') {
-      console.error('Access denied: Assignment creation is restricted to teacher accounts.');
+      alert('Access denied: Assignment creation is restricted to teacher accounts.');
       return;
     }
     const newAsg: MockAssignment = {
@@ -387,8 +387,14 @@ export const App: React.FC = () => {
 
     try {
       await api.createAssignment(newAsg);
-    } catch (e) {
+      await loadSharedData();
+    } catch (e: unknown) {
+      const errMsg = e instanceof Error ? e.message : 'Unknown error';
       console.warn('Could not create assignment on shared backend:', e);
+      if (isSharedMode) {
+        alert(`Failed to save assignment on shared server: ${errMsg}`);
+        return;
+      }
     }
 
     setAssignments((prev) => [newAsg, ...prev]);
@@ -470,26 +476,33 @@ export const App: React.FC = () => {
   // Admin handlers
   const handleInviteUser = async (userData: Omit<MockUserRecord, 'id' | 'joinedAt'>) => {
     if (currentUser?.role !== 'admin') {
-      console.error('Access denied: User provisioning is restricted to admin accounts.');
+      alert('Access denied: User provisioning is restricted to admin accounts.');
       return;
     }
 
-    let newUser: MockUserRecord;
     try {
       const created = await api.createUser(userData);
-      newUser = created;
-    } catch (e) {
-      console.warn('Could not provision user on shared backend:', e);
-      newUser = {
+      setUsers((prev) => [...prev, created]);
+      addAuditLog('USER_INVITED', `User ${created.fullName} (${created.email}) created with role ${created.role}`, 'admin');
+      await loadSharedData();
+      alert(`User account "${created.fullName}" (${created.email}) created successfully! They can now log in immediately from any device using their assigned password.`);
+    } catch (e: unknown) {
+      const errMsg = e instanceof Error ? e.message : 'Unknown error';
+      console.error('Could not provision user on shared backend:', e);
+      if (isSharedMode) {
+        alert(`Failed to create account on shared database: ${errMsg}\n\nPlease verify the email is not already registered and that the password is at least 6 characters.`);
+        return;
+      }
+      // Offline fallback only when running in isolated offline mode
+      const newUser: MockUserRecord = {
         ...userData,
         id: 'usr-' + Math.random().toString(36).substring(2, 9),
         joinedAt: new Date().toISOString(),
       };
+      setUsers((prev) => [...prev, newUser]);
+      addAuditLog('USER_INVITED', `User ${newUser.fullName} (${newUser.email}) created (offline mode)`, 'admin');
+      alert('Account created in offline demo mode for this browser only.');
     }
-
-    setUsers((prev) => [...prev, newUser]);
-    addAuditLog('USER_INVITED', `User ${newUser.fullName} (${newUser.email}) created with role ${newUser.role}`, 'admin');
-    loadSharedData();
   };
 
   const handleChangeUserRole = async (userId: string, newRole: 'student' | 'teacher' | 'admin') => {

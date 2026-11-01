@@ -14,20 +14,11 @@ import {
 } from './mockData.js';
 import { AuthUser } from './auth.js';
 
-// If running on Vite dev server (port 5173), proxy to :3000.
-// If running on host (port 3000), use same-origin /api.
-// If running on a mobile or secondary device, use origin or fallback port 3000.
+// In all browser environments (Vite dev proxy, Node unified server, Render, Railway, VPS),
+// relative '/api' routes directly to the shared backend on the same origin without port mismatch.
 const getApiBaseUrl = (): string => {
   if (typeof window === 'undefined') return 'http://localhost:3000/api';
-  const { protocol, hostname, port } = window.location;
-  if (port === '5173') {
-    return '/api'; // Proxied by Vite config
-  }
-  if (port === '3000') {
-    return '/api';
-  }
-  // If loaded via custom IP or port
-  return `${protocol}//${hostname}:3000/api`;
+  return '/api';
 };
 
 const API_BASE = getApiBaseUrl();

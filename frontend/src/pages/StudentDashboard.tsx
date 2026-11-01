@@ -1,13 +1,15 @@
-import React from 'react';
-import { MockAssignment, MockSubmission } from '../lib/mockData.js';
+import React, { useState } from 'react';
+import { MockAssignment, MockSubmission, MockCourse } from '../lib/mockData.js';
 import { DeadlineLabel } from '../components/domain/DeadlineLabel.js';
 import { StatusBadge, StatusType } from '../components/ui/StatusBadge.js';
 import { Button } from '../components/ui/Button.js';
-import { ArrowRight, BookOpen } from 'lucide-react';
+import { ArrowRight, BookOpen, CheckCircle2, Clock, Sparkles } from 'lucide-react';
+import { clsx } from 'clsx';
 
 interface StudentDashboardProps {
   assignments: MockAssignment[];
   submissions: MockSubmission[];
+  courses: MockCourse[];
   studentId: string;
   onOpenAssignment: (assignmentId: string) => void;
 }
@@ -15,47 +17,131 @@ interface StudentDashboardProps {
 export const StudentDashboard: React.FC<StudentDashboardProps> = ({
   assignments,
   submissions,
+  courses,
   studentId,
   onOpenAssignment,
 }) => {
-  // Sort assignments: active published first, by deadline ascending
-  const publishedAssignments = assignments.filter((a) => a.status === 'published');
+  const [filterMode, setFilterMode] = useState<'all' | 'pending' | 'submitted'>('all');
 
-  const getSubmissionStatus = (assignmentId: string): { status: StatusType; label?: string } => {
-    const sub = submissions.find(
+  // Enforce Course Enrollment Isolation: Only courses this student is explicitly enrolled in
+  const enrolledCourseCodes = courses
+    .filter((c) => c.enrolledStudentIds && c.enrolledStudentIds.includes(studentId))
+    .map((c) => c.code);
+
+  // Filter visible assignments (must be enrolled in the course AND published/scheduled)
+  const now = Date.now();
+  const visibleAssignments = assignments.filter((a) => {
+    if (!enrolledCourseCodes.includes(a.courseCode)) return false;
+    if (a.status === 'published') return true;
+    if (a.status === 'scheduled' && a.publishAt && new Date(a.publishAt).getTime() <= now) return true;
+    return false;
+  });
+
+  const getSubmissionForAssignment = (assignmentId: string) => {
+    return submissions.find(
       (s) => s.assignmentId === assignmentId && s.studentId === studentId
     );
-    if (!sub) return { status: 'not_submitted' };
-    if (sub.evaluation && sub.evaluation.publishedAt) {
-      return { status: 'published', label: `Graded (${sub.evaluation.marks} pts)` };
-    }
-    return sub.isLate
-      ? { status: 'late', label: 'Submitted (Late)' }
-      : { status: 'submitted', label: 'Submitted' };
   };
 
-  const nextDue = publishedAssignments[0];
+  const getSubmissionStatus = (assignmentId: string): { status: StatusType; label?: string; version?: number } => {
+    const sub = getSubmissionForAssignment(assignmentId);
+    if (!sub) return { status: 'not_submitted' };
+    if (sub.evaluation && sub.evaluation.publishedAt) {
+      return { status: 'published', label: `Graded (${sub.evaluation.marks} pts)`, version: sub.latestVersion };
+    }
+    return sub.isLate
+      ? { status: 'late', label: `Submitted (Late · v${sub.latestVersion})`, version: sub.latestVersion }
+      : { status: 'submitted', label: `Submitted (v${sub.latestVersion})`, version: sub.latestVersion };
+  };
+
+  // Smart prioritization: Find upcoming unsubmitted assignments sorted by deadline ascending
+  const pendingAssignments = visibleAssignments
+    .filter((a) => !getSubmissionForAssignment(a.id))
+    .sort((a, b) => new Date(a.deadlineAt).getTime() - new Date(b.deadlineAt).getTime());
+
+  // Next due is the nearest pending unsubmitted assignment, or the next active deadline
+  const nextDue = pendingAssignments[0] || visibleAssignments[0];
+  const nextDueSubmission = nextDue ? getSubmissionForAssignment(nextDue.id) : null;
   const nextDueStatus = nextDue ? getSubmissionStatus(nextDue.id) : null;
 
+  // Filter list
+  const filteredAssignments = visibleAssignments.filter((a) => {
+    const isSubmitted = Boolean(getSubmissionForAssignment(a.id));
+    if (filterMode === 'pending') return !isSubmitted;
+    if (filterMode === 'submitted') return isSubmitted;
+    return true;
+  });
+
   return (
-    <div className="space-y-8">
+    <div className="space-y-8 animate-seal-card">
       {/* Header */}
-      <div>
-        <h1 className="text-2xl sm:text-3xl font-serif font-semibold text-text-primary">
-          Your Assignments
-        </h1>
-        <p className="text-sm text-text-secondary mt-1">
-          Review deadlines, upload submissions directly to cloud storage, and check verified marks.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-lavender/15 text-signal text-xs font-mono font-medium mb-2 border border-lavender/30">
+            <Sparkles className="w-3.5 h-3.5 text-signal" />
+            <span>Academic Portal · Verified S3 Storage</span>
+          </div>
+          <h1 className="text-2xl sm:text-3xl font-serif font-semibold text-text-primary">
+            Student Coursework & Submissions
+          </h1>
+          <p className="text-sm text-text-secondary mt-1 max-w-2xl">
+            Track your coursework deadlines, upload revision receipts directly to private cloud storage, and view certified evaluations.
+          </p>
+        </div>
+
+        {/* Filter Pills */}
+        <div className="flex items-center bg-surface/80 backdrop-blur-md border border-border p-1 rounded-xl text-xs shadow-sm self-start sm:self-auto">
+          <button
+            onClick={() => setFilterMode('all')}
+            className={clsx(
+              'px-3 py-1.5 rounded-lg font-medium transition-all',
+              filterMode === 'all'
+                ? 'bg-forest text-cream shadow-sm'
+                : 'text-text-muted hover:text-text-primary'
+            )}
+          >
+            All ({visibleAssignments.length})
+          </button>
+          <button
+            onClick={() => setFilterMode('pending')}
+            className={clsx(
+              'px-3 py-1.5 rounded-lg font-medium transition-all flex items-center gap-1',
+              filterMode === 'pending'
+                ? 'bg-forest text-cream shadow-sm'
+                : 'text-text-muted hover:text-text-primary'
+            )}
+          >
+            <Clock className="w-3 h-3" />
+            <span>Pending ({pendingAssignments.length})</span>
+          </button>
+          <button
+            onClick={() => setFilterMode('submitted')}
+            className={clsx(
+              'px-3 py-1.5 rounded-lg font-medium transition-all flex items-center gap-1',
+              filterMode === 'submitted'
+                ? 'bg-forest text-cream shadow-sm'
+                : 'text-text-muted hover:text-text-primary'
+            )}
+          >
+            <CheckCircle2 className="w-3 h-3" />
+            <span>Submitted ({visibleAssignments.length - pendingAssignments.length})</span>
+          </button>
+        </div>
       </div>
 
-      {/* P2 Signature Layout: "Next Due" Hero Card (design.md §10 P2) */}
+      {/* Signature "Next Due" Hero Card */}
       {nextDue && (
-        <section aria-labelledby="next-due-heading" className="bg-surface border border-accent/30 rounded-md p-6 sm:p-8 shadow-sm">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+        <section
+          aria-labelledby="next-due-heading"
+          className="glass-panel p-6 sm:p-8 relative overflow-hidden"
+        >
+          {/* Subtle decorative glow */}
+          <div className="absolute top-0 right-0 w-80 h-80 bg-lavender/10 rounded-full blur-3xl pointer-events-none -mr-20 -mt-20" />
+
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 relative z-10">
             <div className="space-y-3 max-w-3xl">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-mono font-semibold px-2.5 py-0.5 rounded bg-accent/10 text-accent">
+                <span className="text-xs font-mono font-semibold px-2.5 py-1 rounded-md bg-forest/10 text-forest dark:bg-lavender/15 dark:text-lavender border border-forest/20 dark:border-lavender/30">
                   {nextDue.courseCode}
                 </span>
                 <span className="text-xs text-text-muted font-sans font-medium">
@@ -63,6 +149,11 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                 </span>
                 {nextDueStatus && (
                   <StatusBadge status={nextDueStatus.status} label={nextDueStatus.label} />
+                )}
+                {nextDue.attachments && nextDue.attachments.length > 0 && (
+                  <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-sage/20 text-text-secondary border border-sage/40">
+                    📎 {nextDue.attachments.length} Brief File{nextDue.attachments.length > 1 ? 's' : ''}
+                  </span>
                 )}
               </div>
 
@@ -74,10 +165,12 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                 {nextDue.description}
               </p>
 
-              <div className="pt-2 flex items-center gap-4 text-xs font-mono">
+              <div className="pt-2 flex flex-wrap items-center gap-4 text-xs font-mono">
                 <DeadlineLabel deadlineAt={nextDue.deadlineAt} />
                 <span className="text-border">|</span>
                 <span className="text-text-muted">Max: {nextDue.maxMarks} marks</span>
+                <span className="text-border">|</span>
+                <span className="text-text-muted">Instructor: {nextDue.teacherName}</span>
               </div>
             </div>
 
@@ -87,8 +180,13 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                 size="lg"
                 rightIcon={<ArrowRight className="w-4 h-4" />}
                 onClick={() => onOpenAssignment(nextDue.id)}
+                className="shadow-md"
               >
-                {nextDueStatus?.status === 'not_submitted' ? 'Submit Work' : 'View Submission'}
+                {!nextDueSubmission
+                  ? 'Submit Work'
+                  : nextDueStatus?.status === 'published'
+                  ? 'View Graded Result'
+                  : `Another Submission (v${nextDueSubmission.latestVersion + 1})`}
               </Button>
             </div>
           </div>
@@ -97,51 +195,72 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
 
       {/* Full Assignments Roster */}
       <section aria-labelledby="all-assignments-heading" className="space-y-4">
-        <h3 id="all-assignments-heading" className="text-lg font-serif font-semibold text-text-primary flex items-center gap-2">
-          <BookOpen className="w-5 h-5 text-accent" />
-          <span>Active Coursework</span>
+        <h3
+          id="all-assignments-heading"
+          className="text-lg font-serif font-semibold text-text-primary flex items-center gap-2"
+        >
+          <BookOpen className="w-5 h-5 text-signal" />
+          <span>Active Coursework Roster ({filteredAssignments.length})</span>
         </h3>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {publishedAssignments.map((assignment) => {
-            const statusInfo = getSubmissionStatus(assignment.id);
-            return (
-              <article
-                key={assignment.id}
-                className="flex flex-col justify-between p-5 bg-surface border border-border hover:border-accent/40 rounded-md transition-all shadow-sm hover:shadow"
-              >
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-mono text-accent font-semibold">
-                      {assignment.courseCode}
-                    </span>
-                    <StatusBadge status={statusInfo.status} label={statusInfo.label} />
+        {filteredAssignments.length === 0 ? (
+          <div className="p-12 text-center glass-panel">
+            <p className="text-sm text-text-secondary">No coursework matches the selected filter.</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            {filteredAssignments.map((assignment) => {
+              const sub = getSubmissionForAssignment(assignment.id);
+              const statusInfo = getSubmissionStatus(assignment.id);
+
+              return (
+                <article
+                  key={assignment.id}
+                  className="glass-panel glass-panel-hover flex flex-col justify-between p-5"
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-mono font-semibold px-2 py-0.5 rounded bg-forest/10 text-forest dark:bg-lavender/15 dark:text-lavender">
+                        {assignment.courseCode}
+                      </span>
+                      <StatusBadge status={statusInfo.status} label={statusInfo.label} />
+                    </div>
+
+                    <h4 className="font-serif font-semibold text-base text-text-primary line-clamp-2">
+                      {assignment.title}
+                    </h4>
+
+                    <p className="text-xs text-text-secondary line-clamp-2 leading-relaxed">
+                      {assignment.description}
+                    </p>
+
+                    {assignment.attachments && assignment.attachments.length > 0 && (
+                      <div className="text-[11px] font-mono text-signal flex items-center gap-1">
+                        <span>📎 {assignment.attachments.length} attachment{assignment.attachments.length > 1 ? 's' : ''} available</span>
+                      </div>
+                    )}
                   </div>
 
-                  <h4 className="font-serif font-semibold text-base text-text-primary line-clamp-2">
-                    {assignment.title}
-                  </h4>
-
-                  <p className="text-xs text-text-secondary line-clamp-2 leading-relaxed">
-                    {assignment.description}
-                  </p>
-                </div>
-
-                <div className="pt-4 mt-4 border-t border-border flex items-center justify-between text-xs">
-                  <DeadlineLabel deadlineAt={assignment.deadlineAt} />
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="text-xs font-medium"
-                    onClick={() => onOpenAssignment(assignment.id)}
-                  >
-                    Open
-                  </Button>
-                </div>
-              </article>
-            );
-          })}
-        </div>
+                  <div className="pt-4 mt-4 border-t border-border flex items-center justify-between text-xs">
+                    <DeadlineLabel deadlineAt={assignment.deadlineAt} />
+                    <Button
+                      variant={!sub ? 'secondary' : 'primary'}
+                      size="sm"
+                      onClick={() => onOpenAssignment(assignment.id)}
+                      className="text-xs font-medium"
+                    >
+                      {!sub
+                        ? 'Submit Work'
+                        : statusInfo.status === 'published'
+                        ? 'View Result'
+                        : 'Another Submission'}
+                    </Button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
       </section>
     </div>
   );

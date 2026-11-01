@@ -11,6 +11,8 @@ import {
 } from 'lucide-react';
 import { clsx } from 'clsx';
 
+import { triggerBrowserDownload } from '../lib/blobStorage.js';
+
 interface TeacherReviewProps {
   assignmentId: string;
   assignments: MockAssignment[];
@@ -219,7 +221,7 @@ export const TeacherReview: React.FC<TeacherReviewProps> = ({
                   size="sm"
                   leftIcon={<Download className="w-4 h-4" />}
                   onClick={() =>
-                    alert(`Presigned GET generated for S3 object:\n${activeSubmission.s3Key}`)
+                    triggerBrowserDownload(activeSubmission.s3Key, activeSubmission.filename)
                   }
                 >
                   Download File

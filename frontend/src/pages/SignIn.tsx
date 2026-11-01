@@ -1,19 +1,44 @@
 import React, { useState } from 'react';
 import { Button } from '../components/ui/Button.js';
 import { authService, AuthUser } from '../lib/auth.js';
-import { GraduationCap, Lock, Mail, AlertCircle, CheckCircle, ArrowRight } from 'lucide-react';
+import { Lock, Mail, AlertCircle, CheckCircle, ArrowRight, Eye, EyeOff, ShieldCheck, GraduationCap, BookOpen, Layers } from 'lucide-react';
 
 interface SignInProps {
   onSuccess: (user: AuthUser) => void;
 }
 
+type RoleEntryChoice = 'all' | 'student' | 'teacher' | 'admin';
+
 export const SignIn: React.FC<SignInProps> = ({ onSuccess }) => {
-  const [email, setEmail] = useState('vasundhara@cloudclass.edu');
-  const [password, setPassword] = useState('Passcode123!');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [selectedEntry, setSelectedEntry] = useState<RoleEntryChoice>('all');
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [resetMessage, setResetMessage] = useState<string | null>(null);
   const [isResetMode, setIsResetMode] = useState(false);
+
+  const handleEntrySelect = (choice: RoleEntryChoice) => {
+    setSelectedEntry(choice);
+    setErrorMessage(null);
+    setResetMessage(null);
+
+    // Provide helpful pre-fill for quick testing while allowing custom input
+    if (choice === 'student') {
+      setEmail('vasundhara@cloudclass.edu');
+      setPassword('Passcode123!');
+    } else if (choice === 'teacher') {
+      setEmail('pratham@cloudclass.edu');
+      setPassword('Passcode123!');
+    } else if (choice === 'admin') {
+      setEmail('admin@cloudclass.edu');
+      setPassword('Passcode123!');
+    } else {
+      setEmail('');
+      setPassword('');
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -26,7 +51,11 @@ export const SignIn: React.FC<SignInProps> = ({ onSuccess }) => {
         const res = await authService.requestPasswordReset(email);
         setResetMessage(res.message);
       } else {
+        if (!email.trim()) throw new Error('Please enter your academic email.');
+        if (!password.trim()) throw new Error('Please enter your password.');
+
         const session = await authService.signIn(email, password);
+        // The authoritative role is strictly determined from the account record
         onSuccess(session.user);
       }
     } catch (err) {
@@ -36,41 +65,42 @@ export const SignIn: React.FC<SignInProps> = ({ onSuccess }) => {
     }
   };
 
-  const setDemoRole = (demoEmail: string) => {
-    setEmail(demoEmail);
-    setPassword('Passcode123!');
-    setErrorMessage(null);
-    setResetMessage(null);
+  const getEmailPlaceholder = () => {
+    if (selectedEntry === 'student') return 'student@cloudclass.edu';
+    if (selectedEntry === 'teacher') return 'instructor@cloudclass.edu';
+    if (selectedEntry === 'admin') return 'admin@cloudclass.edu';
+    return 'name@cloudclass.edu';
   };
 
   return (
     <div className="min-h-[85vh] flex items-center justify-center p-4">
       {/* P1 Signature Layout: Desktop Two-Panel (design.md §10 P1) */}
       <div className="w-full max-w-4xl bg-surface border border-border rounded-md shadow-modal overflow-hidden grid grid-cols-1 lg:grid-cols-12">
-        {/* Left Brand Panel (Desktop Cols 1-5: Navy #0B1F3A with Signal line motif) */}
-        <div className="hidden lg:flex lg:col-span-5 bg-[#0B1F3A] text-white p-8 flex-col justify-between relative overflow-hidden">
-          {/* Restrained Line-Drawn Receipt & Seal Motif in --color-signal */}
-          <div className="absolute -right-12 -bottom-12 w-64 h-64 border border-signal/20 rounded-full pointer-events-none" />
-          <div className="absolute -right-6 -bottom-6 w-52 h-52 border border-dashed border-signal/30 rounded-full pointer-events-none" />
+        {/* Left Brand Panel (Desktop Cols 1-5: Deep Forest #344E41 with Lavender line motif) */}
+        <div className="hidden lg:flex lg:col-span-5 bg-[#344E41] text-white p-8 flex-col justify-between relative overflow-hidden">
+          {/* Restrained Line-Drawn Receipt & Seal Motif in Lavender */}
+          <div className="absolute -right-12 -bottom-12 w-64 h-64 border border-[#B7A7F7]/25 rounded-full pointer-events-none" />
+          <div className="absolute -right-6 -bottom-6 w-52 h-52 border border-dashed border-[#B7A7F7]/35 rounded-full pointer-events-none" />
 
           <div className="space-y-4 relative z-10">
-            <div className="w-12 h-12 rounded-md bg-signal/15 border border-signal/30 flex items-center justify-center text-signal">
-              <GraduationCap className="w-7 h-7" aria-hidden="true" />
+            <div className="w-16 h-16 rounded-2xl bg-white/10 backdrop-blur-md border border-white/20 p-2 flex items-center justify-center shadow-lg">
+              <img src="/logo.png" alt="CloudClass" className="w-full h-full object-contain" />
             </div>
 
             <h1 className="text-2xl font-serif font-semibold text-white tracking-tight">
               CloudClass
             </h1>
-            <p className="text-xs text-[#A9B8CE] leading-relaxed">
-              A calm academic ledger with the precision of an instrument: every deadline, file, and grade is stamped, timed, and verifiable.
+            <p className="text-xs text-[#AEB8A0] leading-relaxed">
+              A calm academic portal with verified precision: shared multi-device coursework, centralized evaluations, and institutional policy broadcasts.
             </p>
           </div>
 
-          <div className="pt-8 border-t border-white/10 space-y-2 relative z-10 text-xs text-[#A9B8CE] font-mono">
-            <p className="text-signal font-semibold">AWS Serverless Architecture</p>
-            <p>• Amazon Cognito User Pool</p>
-            <p>• Private S3 Submissions with Presigned URLs</p>
-            <p>• Centralized PostgreSQL Authorization</p>
+          <div className="pt-8 border-t border-white/10 space-y-2 relative z-10 text-xs text-[#AEB8A0] font-mono">
+            <p className="text-[#B7A7F7] font-semibold">Shared Multi-Device Architecture</p>
+            <p>• Centralized SQLite Relational Store</p>
+            <p>• Administrator-Provisioned Accounts</p>
+            <p>• Secure Bcrypt Credential Verification</p>
+            <p>• Cross-Device Realtime Coursework Sync</p>
           </div>
         </div>
 
@@ -83,39 +113,71 @@ export const SignIn: React.FC<SignInProps> = ({ onSuccess }) => {
             <p className="text-xs text-text-secondary">
               {isResetMode
                 ? 'Enter your institutional email to receive recovery instructions.'
-                : 'Enter your academic credentials to access assignments and grading.'}
+                : 'Enter your administrator-created credentials to access your portal.'}
             </p>
           </div>
 
-          {/* Quick Demo Credentials Switcher */}
-          <div className="space-y-1.5 p-3 bg-bg border border-border rounded-md text-xs">
-            <span className="font-semibold text-text-secondary uppercase tracking-wider text-[10px]">
-              Quick Demo Identities:
-            </span>
-            <div className="flex flex-wrap gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => setDemoRole('vasundhara@cloudclass.edu')}
-                className="px-2.5 py-1 rounded bg-accent/10 hover:bg-accent/20 text-accent font-medium text-xs transition-colors"
-              >
-                Student (Vasundhara)
-              </button>
-              <button
-                type="button"
-                onClick={() => setDemoRole('pratham@cloudclass.edu')}
-                className="px-2.5 py-1 rounded bg-signal/15 hover:bg-signal/25 text-text-primary font-medium text-xs transition-colors"
-              >
-                Teacher (Prof. Pratham)
-              </button>
-              <button
-                type="button"
-                onClick={() => setDemoRole('admin@cloudclass.edu')}
-                className="px-2.5 py-1 rounded bg-danger-tint hover:bg-danger/20 text-danger font-medium text-xs transition-colors"
-              >
-                Admin (System)
-              </button>
+          {/* Role Entry Choices (Neutral vs Guided Portal Entry) */}
+          {!isResetMode && (
+            <div className="space-y-1.5 p-3 bg-bg border border-border rounded-md text-xs">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-text-secondary uppercase tracking-wider text-[10px]">
+                  Select Portal Entry:
+                </span>
+                <span className="text-[10px] text-text-muted">Role determined by account</span>
+              </div>
+              <div className="grid grid-cols-4 gap-1.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => handleEntrySelect('all')}
+                  className={`px-2 py-1.5 rounded flex items-center justify-center gap-1.5 text-xs font-medium transition-colors ${
+                    selectedEntry === 'all'
+                      ? 'bg-text-primary text-bg shadow-sm'
+                      : 'bg-surface hover:bg-border/60 text-text-secondary border border-border'
+                  }`}
+                >
+                  <Layers className="w-3.5 h-3.5" />
+                  <span>General</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleEntrySelect('student')}
+                  className={`px-2 py-1.5 rounded flex items-center justify-center gap-1.5 text-xs font-medium transition-colors ${
+                    selectedEntry === 'student'
+                      ? 'bg-accent text-white shadow-sm'
+                      : 'bg-surface hover:bg-border/60 text-text-secondary border border-border'
+                  }`}
+                >
+                  <GraduationCap className="w-3.5 h-3.5" />
+                  <span>Student</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleEntrySelect('teacher')}
+                  className={`px-2 py-1.5 rounded flex items-center justify-center gap-1.5 text-xs font-medium transition-colors ${
+                    selectedEntry === 'teacher'
+                      ? 'bg-signal text-white shadow-sm'
+                      : 'bg-surface hover:bg-border/60 text-text-secondary border border-border'
+                  }`}
+                >
+                  <BookOpen className="w-3.5 h-3.5" />
+                  <span>Teacher</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleEntrySelect('admin')}
+                  className={`px-2 py-1.5 rounded flex items-center justify-center gap-1.5 text-xs font-medium transition-colors ${
+                    selectedEntry === 'admin'
+                      ? 'bg-danger text-white shadow-sm'
+                      : 'bg-surface hover:bg-border/60 text-text-secondary border border-border'
+                  }`}
+                >
+                  <ShieldCheck className="w-3.5 h-3.5" />
+                  <span>Admin</span>
+                </button>
+              </div>
             </div>
-          </div>
+          )}
 
           <form onSubmit={handleSubmit} className="space-y-4 text-xs">
             {/* Email Field */}
@@ -131,7 +193,7 @@ export const SignIn: React.FC<SignInProps> = ({ onSuccess }) => {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="name@cloudclass.edu"
+                  placeholder={getEmailPlaceholder()}
                   className="w-full pl-9 pr-3 py-2.5 bg-bg border border-border-strong rounded-md text-text-primary text-sm focus:border-accent"
                 />
               </div>
@@ -160,12 +222,21 @@ export const SignIn: React.FC<SignInProps> = ({ onSuccess }) => {
                   <Lock className="w-4 h-4 text-text-muted absolute left-3 top-3" aria-hidden="true" />
                   <input
                     id="password"
-                    type="password"
+                    type={showPassword ? 'text' : 'password'}
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="w-full pl-9 pr-3 py-2.5 bg-bg border border-border-strong rounded-md text-text-primary text-sm focus:border-accent"
+                    placeholder="Enter account password"
+                    className="w-full pl-9 pr-10 py-2.5 bg-bg border border-border-strong rounded-md text-text-primary text-sm focus:border-accent"
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-3 top-3 text-text-muted hover:text-text-primary"
+                    title={showPassword ? 'Hide password' : 'Show password'}
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
                 </div>
               </div>
             )}

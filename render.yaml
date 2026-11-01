@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: cloudclass
+    runtime: node
+    plan: free
+    region: oregon
+    buildCommand: npm run build
+    startCommand: npm start
+    envVars:
+      - key: NODE_VERSION
+        value: 22.13.0
+      - key: PORT
+        value: 3000
+      - key: DATABASE_URL
+        sync: false
+

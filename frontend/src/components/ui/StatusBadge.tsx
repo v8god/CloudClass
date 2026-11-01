@@ -17,6 +17,7 @@ export type StatusType =
   | 'graded'
   | 'published'
   | 'draft'
+  | 'scheduled'
   | 'closed';
 
 interface StatusBadgeProps {
@@ -70,6 +71,13 @@ const statusConfigs: Record<
     bgClass: 'bg-bg',
     textClass: 'text-text-muted',
     borderClass: 'border border-border',
+  },
+  scheduled: {
+    label: 'Scheduled',
+    icon: <Clock className="w-3.5 h-3.5 text-signal" aria-hidden="true" />,
+    bgClass: 'bg-lavender/15',
+    textClass: 'text-signal font-medium',
+    borderClass: 'border border-lavender/30',
   },
   closed: {
     label: 'Closed',

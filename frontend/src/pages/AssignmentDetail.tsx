@@ -7,7 +7,17 @@ import { UploadProgress } from '../components/domain/UploadProgress.js';
 import { ReceiptCard, ReceiptData } from '../components/domain/ReceiptCard.js';
 import { GradeCard } from '../components/domain/GradeCard.js';
 import { Button } from '../components/ui/Button.js';
-import { ArrowLeft, ShieldAlert, FileText, Download, Check, History } from 'lucide-react';
+import { triggerBrowserDownload } from '../lib/blobStorage.js';
+import {
+  ArrowLeft,
+  ShieldAlert,
+  FileText,
+  Download,
+  Check,
+  History,
+  Paperclip,
+  FileSpreadsheet,
+} from 'lucide-react';
 
 interface AssignmentDetailProps {
   assignment: MockAssignment;
@@ -46,7 +56,6 @@ export const AssignmentDetail: React.FC<AssignmentDetailProps> = ({
     setIsUploading(true);
     setUploadPercent(10);
 
-    // Simulate direct browser upload progress events
     const interval = setInterval(() => {
       setUploadPercent((prev) => {
         if (prev >= 90) {
@@ -82,8 +91,17 @@ export const AssignmentDetail: React.FC<AssignmentDetailProps> = ({
     }
   };
 
+  const handleDownloadStudentSubmission = async () => {
+    if (!submission) return;
+    await triggerBrowserDownload(submission.s3Key, submission.filename);
+  };
+
+  const handleDownloadAttachment = async (s3Key: string, filename: string) => {
+    await triggerBrowserDownload(s3Key, filename);
+  };
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 animate-seal-card">
       {/* Breadcrumb Navigation */}
       <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-text-muted">
         <button
@@ -99,11 +117,11 @@ export const AssignmentDetail: React.FC<AssignmentDetailProps> = ({
         <span className="text-text-primary truncate max-w-xs">{assignment.title}</span>
       </nav>
 
-      {/* Headline Header (Cols 1-8 & 9-12 on Desktop) */}
-      <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4 pb-6 border-b border-border">
+      {/* Header Banner */}
+      <div className="glass-panel p-6 flex flex-col lg:flex-row lg:items-start justify-between gap-4">
         <div className="space-y-1.5">
           <div className="flex items-center gap-2">
-            <span className="text-xs font-mono font-semibold px-2 py-0.5 rounded bg-accent/10 text-accent">
+            <span className="text-xs font-mono font-semibold px-2 py-0.5 rounded bg-forest/10 text-forest dark:bg-lavender/15 dark:text-lavender">
               {assignment.courseCode}
             </span>
             <span className="text-xs text-text-muted">{assignment.courseTitle}</span>
@@ -116,17 +134,17 @@ export const AssignmentDetail: React.FC<AssignmentDetailProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-col sm:flex-row lg:flex-col items-start lg:items-end gap-2 bg-surface p-3 rounded-md border border-border lg:border-none lg:p-0">
+        <div className="flex flex-col sm:flex-row lg:flex-col items-start lg:items-end gap-2 bg-surface/50 p-3 rounded-lg border border-border lg:border-none lg:p-0">
           <StatusBadge status={currentStatus} />
           <DeadlineLabel deadlineAt={assignment.deadlineAt} />
         </div>
       </div>
 
-      {/* Main 12-Column Grid Layout per design.md §10 P3 */}
+      {/* Main 12-Column Grid Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-        {/* Left Column (Cols 1-8): Description & Submission Panel */}
+        {/* Left Column (Cols 1-8): Description, Attachments & Submission Panel */}
         <div className="lg:col-span-8 space-y-6">
-          {/* Published Evaluation Result (Only visible when publishedAt IS NOT NULL) */}
+          {/* Published Evaluation Result */}
           {submission?.evaluation?.publishedAt && (
             <GradeCard
               marks={submission.evaluation.marks}
@@ -137,11 +155,48 @@ export const AssignmentDetail: React.FC<AssignmentDetailProps> = ({
             />
           )}
 
+          {/* Instructor Assignment Attachments */}
+          {assignment.attachments && assignment.attachments.length > 0 && (
+            <section className="glass-panel p-5 space-y-3">
+              <h2 className="text-sm font-serif font-semibold text-text-primary flex items-center gap-2">
+                <Paperclip className="w-4 h-4 text-signal" />
+                <span>Instructor Assignment Briefs & Resources</span>
+              </h2>
+              <div className="space-y-2">
+                {assignment.attachments.map((att) => (
+                  <div
+                    key={att.id}
+                    className="flex items-center justify-between p-3 rounded-lg bg-surface/80 border border-border text-xs"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0 pr-3">
+                      <FileSpreadsheet className="w-4 h-4 text-forest dark:text-lavender shrink-0" />
+                      <div className="min-w-0">
+                        <p className="font-medium text-text-primary truncate">{att.name}</p>
+                        <p className="text-[11px] font-mono text-text-muted">
+                          {(att.sizeBytes / (1024 * 1024)).toFixed(2)} MB · Official Brief
+                        </p>
+                      </div>
+                    </div>
+
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      leftIcon={<Download className="w-3.5 h-3.5" />}
+                      onClick={() => handleDownloadAttachment(att.s3Key, att.name)}
+                    >
+                      Download File
+                    </Button>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
           {/* Description */}
-          <section className="bg-surface border border-border rounded-md p-6 space-y-3">
+          <section className="glass-panel p-6 space-y-3">
             <h2 className="text-base font-serif font-semibold text-text-primary flex items-center gap-2">
-              <FileText className="w-4 h-4 text-accent" />
-              <span>Assignment Brief</span>
+              <FileText className="w-4 h-4 text-signal" />
+              <span>Assignment Brief & Instructions</span>
             </h2>
             <div className="text-sm text-text-secondary leading-relaxed whitespace-pre-wrap max-w-prose">
               {assignment.description}
@@ -154,21 +209,21 @@ export const AssignmentDetail: React.FC<AssignmentDetailProps> = ({
               receipt={recentReceipt}
               onBackToAssignment={() => setRecentReceipt(null)}
               onDownloadSubmission={() =>
-                alert(`Downloading simulated verified file from private S3: ${recentReceipt.filename}`)
+                triggerBrowserDownload(recentReceipt.submissionId, recentReceipt.filename)
               }
             />
           ) : (
             <section
               aria-labelledby="submit-work-heading"
-              className="bg-surface border border-border rounded-md p-6 space-y-4"
+              className="glass-panel p-6 space-y-4"
             >
               <div className="flex items-center justify-between">
                 <h2 id="submit-work-heading" className="text-base font-serif font-semibold text-text-primary">
-                  {submission ? 'Upload New Revision' : 'Submit Your Assignment'}
+                  {submission ? 'Upload Another Revision' : 'Submit Your Assignment'}
                 </h2>
                 {submission && (
-                  <span className="text-xs text-text-muted font-mono">
-                    Current Version: v{submission.latestVersion}
+                  <span className="text-xs text-text-muted font-mono bg-forest/10 px-2 py-0.5 rounded">
+                    Current on record: v{submission.latestVersion}
                   </span>
                 )}
               </div>
@@ -176,7 +231,7 @@ export const AssignmentDetail: React.FC<AssignmentDetailProps> = ({
               {isBlocked ? (
                 <div
                   role="alert"
-                  className="flex items-start gap-3 p-4 bg-danger-tint border border-danger/30 rounded-md text-xs text-danger"
+                  className="flex items-start gap-3 p-4 bg-danger-tint border border-danger/30 rounded-lg text-xs text-danger"
                 >
                   <ShieldAlert className="w-5 h-5 shrink-0 mt-0.5" />
                   <div>
@@ -211,7 +266,7 @@ export const AssignmentDetail: React.FC<AssignmentDetailProps> = ({
                             isLoading={isUploading}
                             rightIcon={<Check className="w-4 h-4" />}
                           >
-                            Confirm and Submit File
+                            {submission ? 'Confirm & Submit Revision' : 'Confirm and Submit File'}
                           </Button>
                         </div>
                       )}
@@ -226,7 +281,7 @@ export const AssignmentDetail: React.FC<AssignmentDetailProps> = ({
         {/* Right Column (Cols 9-12): Submission Rules & Version History */}
         <div className="lg:col-span-4 space-y-6">
           {/* Rules Card */}
-          <section className="bg-surface border border-border rounded-md p-5 space-y-3 text-xs">
+          <section className="glass-panel p-5 space-y-3 text-xs">
             <h3 className="font-serif font-semibold text-sm text-text-primary">
               Submission Guidelines
             </h3>
@@ -264,18 +319,20 @@ export const AssignmentDetail: React.FC<AssignmentDetailProps> = ({
 
           {/* Submission History Card */}
           {submission && (
-            <section className="bg-surface border border-border rounded-md p-5 space-y-3 text-xs">
+            <section className="glass-panel p-5 space-y-3 text-xs">
               <h3 className="font-serif font-semibold text-sm text-text-primary flex items-center gap-1.5">
-                <History className="w-4 h-4 text-accent" />
+                <History className="w-4 h-4 text-signal" />
                 <span>Submitted File Record</span>
               </h3>
 
-              <div className="p-3 bg-bg border border-border rounded space-y-2">
+              <div className="p-3 bg-surface/80 border border-border rounded-lg space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="font-medium font-mono text-text-primary truncate max-w-[160px]" title={submission.filename}>
                     {submission.filename}
                   </span>
-                  <span className="font-mono text-text-muted">v{submission.latestVersion}</span>
+                  <span className="font-mono px-2 py-0.5 rounded bg-forest/10 text-forest text-xs">
+                    v{submission.latestVersion}
+                  </span>
                 </div>
 
                 <div className="flex items-center justify-between text-[11px] text-text-muted font-mono">
@@ -289,9 +346,7 @@ export const AssignmentDetail: React.FC<AssignmentDetailProps> = ({
                     size="sm"
                     className="w-full text-xs"
                     leftIcon={<Download className="w-3.5 h-3.5" />}
-                    onClick={() =>
-                      alert(`Downloading verified S3 object key: ${submission.s3Key}`)
-                    }
+                    onClick={handleDownloadStudentSubmission}
                   >
                     Download Submitted Version
                   </Button>

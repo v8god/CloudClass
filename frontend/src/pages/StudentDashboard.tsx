@@ -3,8 +3,10 @@ import { MockAssignment, MockSubmission, MockCourse } from '../lib/mockData.js';
 import { DeadlineLabel } from '../components/domain/DeadlineLabel.js';
 import { StatusBadge, StatusType } from '../components/ui/StatusBadge.js';
 import { Button } from '../components/ui/Button.js';
-import { ArrowRight, BookOpen, CheckCircle2, Clock, Sparkles } from 'lucide-react';
+import { ArrowRight, BookOpen, CheckCircle2, Clock, Sparkles, Download } from 'lucide-react';
 import { clsx } from 'clsx';
+import { api } from '../lib/api.js';
+import { downloadQuestionPaperPdf, QuestionPaperData } from '../components/domain/PdfQuestionPaper.js';
 
 interface StudentDashboardProps {
   assignments: MockAssignment[];
@@ -22,6 +24,71 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
   onOpenAssignment,
 }) => {
   const [filterMode, setFilterMode] = useState<'all' | 'pending' | 'submitted'>('all');
+  const [downloadingAssignmentId, setDownloadingAssignmentId] = useState<string | null>(null);
+
+  const handleDownloadPdfForAssignment = async (assignment: MockAssignment, e?: React.MouseEvent) => {
+    if (e) e.stopPropagation();
+    setDownloadingAssignmentId(assignment.id);
+    try {
+      const canonical = await api.getCanonicalAssignment(assignment.id);
+      if (canonical && Array.isArray(canonical.sections) && canonical.sections.length > 0) {
+        const qpData: QuestionPaperData = {
+          courseCode: canonical.course_code || assignment.courseCode,
+          courseTitle: canonical.course_title || assignment.title,
+          title: canonical.title || assignment.title,
+          targetClass: canonical.target_class || 'Undergraduate',
+          totalMarks: canonical.total_marks || canonical.max_marks || assignment.maxMarks || 100,
+          timeLimitMinutes: 0, // Assignments are strictly untimed
+          sections: canonical.sections.map((sec: any, sIdx: number) => ({
+            sectionTitle: sec.sectionTitle || sec.section_title || `Section ${String.fromCharCode(65 + sIdx)}`,
+            instructions: sec.instructions,
+            sectionOrder: sec.sectionOrder || sec.section_order || sIdx + 1,
+            sectionMarks: sec.sectionMarks || sec.section_marks || 20,
+            isCompulsory: sec.isCompulsory ?? sec.is_compulsory,
+            attemptLimit: sec.attemptLimit ?? sec.attempt_limit,
+            questions: (sec.questions || []).map((q: any, qIdx: number) => ({
+              questionOrder: q.questionOrder || q.question_order || qIdx + 1,
+              questionType: q.questionType || q.question_type,
+              questionText: q.questionText || q.question_text,
+              instructions: q.instructions,
+              marks: q.marks,
+              options: q.options,
+              codeConfig: q.codeConfig || q.code_config,
+            })),
+          })),
+        };
+        downloadQuestionPaperPdf(qpData);
+      } else {
+        const qpData: QuestionPaperData = {
+          courseCode: assignment.courseCode,
+          courseTitle: assignment.title,
+          title: assignment.title,
+          totalMarks: assignment.maxMarks,
+          timeLimitMinutes: 0,
+          sections: [
+            {
+              sectionTitle: 'Section A: Coursework Questions',
+              sectionOrder: 1,
+              sectionMarks: assignment.maxMarks,
+              questions: [
+                {
+                  questionOrder: 1,
+                  questionType: 'descriptive_essay',
+                  questionText: assignment.description,
+                  marks: assignment.maxMarks,
+                },
+              ],
+            },
+          ],
+        };
+        downloadQuestionPaperPdf(qpData);
+      }
+    } catch (err: any) {
+      alert(`Could not download PDF: ${err.message}`);
+    } finally {
+      setDownloadingAssignmentId(null);
+    }
+  };
 
   // Enforce Course Enrollment Isolation: Only courses this student is explicitly enrolled in
   const enrolledCourseCodes = courses
@@ -174,7 +241,19 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
               </div>
             </div>
 
-            <div className="shrink-0 flex items-center">
+            <div className="shrink-0 flex items-center gap-2">
+              {nextDue.courseworkType !== 'exam' && (
+                <Button
+                  variant="secondary"
+                  size="lg"
+                  leftIcon={<Download className="w-4 h-4" />}
+                  onClick={(e) => handleDownloadPdfForAssignment(nextDue, e)}
+                  isLoading={downloadingAssignmentId === nextDue.id}
+                  title="Download Assignment Question Paper as PDF"
+                >
+                  Download PDF
+                </Button>
+              )}
               <Button
                 variant="primary"
                 size="lg"
@@ -220,9 +299,23 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                 >
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-mono font-semibold px-2 py-0.5 rounded bg-forest/10 text-forest dark:bg-lavender/15 dark:text-lavender">
-                        {assignment.courseCode}
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs font-mono font-semibold px-2 py-0.5 rounded bg-forest/10 text-forest dark:bg-lavender/15 dark:text-lavender">
+                          {assignment.courseCode}
+                        </span>
+                        {((assignment as any).deliveryMode === 'interactive' || (assignment as any).allowedTypes?.includes('interactive')) && (
+                          <span className={clsx(
+                            'text-[10px] font-mono px-2 py-0.5 rounded-full font-bold uppercase border',
+                            (assignment as any).courseworkType === 'exam' && (assignment as any).isTimed !== false
+                              ? 'bg-signal/15 text-signal border-signal/30'
+                              : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30'
+                          )}>
+                            {(assignment as any).courseworkType === 'exam' && (assignment as any).isTimed !== false
+                              ? 'Online Exam · Timed'
+                              : 'Online Assignment · Untimed'}
+                          </span>
+                        )}
+                      </div>
                       <StatusBadge status={statusInfo.status} label={statusInfo.label} />
                     </div>
 
@@ -243,18 +336,39 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
 
                   <div className="pt-4 mt-4 border-t border-border flex items-center justify-between text-xs">
                     <DeadlineLabel deadlineAt={assignment.deadlineAt} />
-                    <Button
-                      variant={!sub ? 'secondary' : 'primary'}
-                      size="sm"
-                      onClick={() => onOpenAssignment(assignment.id)}
-                      className="text-xs font-medium"
-                    >
-                      {!sub
-                        ? 'Submit Work'
-                        : statusInfo.status === 'published'
-                        ? 'View Result'
-                        : 'Another Submission'}
-                    </Button>
+                    <div className="flex items-center gap-2">
+                      {assignment.courseworkType !== 'exam' && (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          leftIcon={<Download className="w-3.5 h-3.5" />}
+                          onClick={(e) => handleDownloadPdfForAssignment(assignment, e)}
+                          isLoading={downloadingAssignmentId === assignment.id}
+                          title="Download Assignment Question Paper as PDF"
+                          className="text-xs"
+                        >
+                          PDF
+                        </Button>
+                      )}
+                      <Button
+                        variant={!sub ? 'secondary' : 'primary'}
+                        size="sm"
+                        onClick={() => onOpenAssignment(assignment.id)}
+                        className="text-xs font-medium cursor-pointer"
+                      >
+                        {((assignment as any).deliveryMode === 'interactive' || (assignment as any).allowedTypes?.includes('interactive'))
+                          ? (sub
+                              ? ((assignment as any).courseworkType === 'exam' ? 'View Assessment' : 'View Assignment')
+                              : ((assignment as any).courseworkType === 'exam' && (assignment as any).isTimed !== false
+                                  ? 'Take Online Exam'
+                                  : 'Solve Assignment'))
+                          : (!sub
+                            ? 'Submit Work'
+                            : statusInfo.status === 'published'
+                            ? 'View Result'
+                            : 'Another Submission')}
+                      </Button>
+                    </div>
                   </div>
                 </article>
               );

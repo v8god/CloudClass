@@ -10,6 +10,10 @@ import { AcademicCalendar } from './pages/AcademicCalendar.js';
 import { AdminPanel, AdminTab } from './pages/AdminPanel.js';
 import { UserProfile } from './pages/UserProfile.js';
 import { SignIn } from './pages/SignIn.js';
+import { AiAssignmentStudio } from './pages/AiAssignmentStudio.js';
+import { TeacherStudents } from './pages/TeacherStudents.js';
+import { InteractiveAssessment } from './pages/InteractiveAssessment.js';
+import { AdminMonitoring } from './pages/AdminMonitoring.js';
 import { InstitutionalPolicyModal } from './components/domain/InstitutionalPolicyModal.js';
 import { authService, AuthUser } from './lib/auth.js';
 import { persistentStore } from './lib/persistentStore.js';
@@ -52,6 +56,7 @@ export const App: React.FC = () => {
     return user ? `/${user.role}` : '/signin';
   });
   const [selectedAssignmentId, setSelectedAssignmentId] = useState<string>('asg-01');
+  const [editingStudioDraftId, setEditingStudioDraftId] = useState<string | null>(null);
   const [sessionDismissedPolicyIds, setSessionDismissedPolicyIds] = useState<string[]>([]);
 
   // Persistent Application State (survives reloads!)
@@ -158,8 +163,8 @@ export const App: React.FC = () => {
       actorRole === 'student'
         ? `${currentUser?.fullName || 'Student'} (student)`
         : actorRole === 'teacher'
-        ? `${currentUser?.fullName || 'Teacher'} (teacher)`
-        : 'System Administrator';
+          ? `${currentUser?.fullName || 'Teacher'} (teacher)`
+          : 'System Administrator';
 
     const newEntry: MockAuditEntry = {
       id: Date.now(),
@@ -188,6 +193,9 @@ export const App: React.FC = () => {
       return;
     }
 
+    if (path === '/teacher/review') {
+      setSelectedAssignmentId('');
+    }
     setCurrentPath(path);
   };
 
@@ -209,7 +217,12 @@ export const App: React.FC = () => {
   const handleOpenAssignment = (assignmentId: string) => {
     if (currentUser?.role !== 'student') return;
     setSelectedAssignmentId(assignmentId);
-    setCurrentPath(`/student/assignments/${assignmentId}`);
+    const target = assignments.find((a) => a.id === assignmentId);
+    if ((target as any)?.deliveryMode === 'interactive' || (target as any)?.allowedTypes?.includes('interactive')) {
+      setCurrentPath(`/student/assess/${assignmentId}`);
+    } else {
+      setCurrentPath(`/student/assignments/${assignmentId}`);
+    }
   };
 
   const handleOpenReview = (assignmentId: string) => {
@@ -547,6 +560,34 @@ export const App: React.FC = () => {
     loadSharedData();
   };
 
+  const handleBanUserStructured = async (
+    userId: string,
+    category: string,
+    reason: string
+  ) => {
+    if (currentUser?.role !== 'admin') {
+      console.error('Access denied: Account banning is restricted to admin accounts.');
+      return;
+    }
+
+    try {
+      await api.banUserStructured(userId, category, reason);
+    } catch (e) {
+      console.warn('Could not ban user on shared backend:', e);
+    }
+
+    setUsers((prev) =>
+      prev.map((u) => (u.id === userId ? { ...u, status: 'banned' } : u))
+    );
+    const targetUser = users.find((u) => u.id === userId);
+    addAuditLog(
+      'USER_BANNED',
+      `User account ${targetUser?.email} banned under category [${category}]: ${reason}`,
+      'admin'
+    );
+    loadSharedData();
+  };
+
   const handleAddCourse = async (newCourse: MockCourse) => {
     if (currentUser?.role !== 'admin') {
       console.error('Access denied: Course creation is restricted to admin accounts.');
@@ -681,6 +722,7 @@ export const App: React.FC = () => {
     if (path === '/admin/users') return 'users';
     if (path === '/admin/courses') return 'courses';
     if (path === '/admin/documents') return 'documents';
+    if (path === '/admin/keys') return 'keys';
     return 'audit';
   };
 
@@ -749,6 +791,19 @@ export const App: React.FC = () => {
         />
       )}
 
+      {currentUser.role === 'student' && currentPath.startsWith('/student/assess/') && (
+        <InteractiveAssessment
+          assignmentId={currentPath.split('/')[3] || selectedAssignmentId}
+          studentId={currentUser.id}
+          studentName={currentUser.fullName}
+          onExit={() => {
+            loadSharedData();
+            setCurrentPath('/student');
+          }}
+          onSubmittedSuccess={() => loadSharedData()}
+        />
+      )}
+
       {currentUser.role === 'student' && currentPath.startsWith('/student/assignments/') && (
         <AssignmentDetail
           assignment={currentAssignment}
@@ -797,6 +852,31 @@ export const App: React.FC = () => {
           onUpdateAssignment={handleUpdateAssignment}
           onDeleteAssignment={handleDeleteAssignment}
           onOpenReview={handleOpenReview}
+          onOpenStudio={(draftId) => {
+            setEditingStudioDraftId(draftId || null);
+            setCurrentPath('/teacher/studio');
+          }}
+        />
+      )}
+
+      {currentUser.role === 'teacher' && currentPath === '/teacher/studio' && (
+        <AiAssignmentStudio
+          courses={courses}
+          teacherEmail={currentUser.email}
+          initialDraftId={editingStudioDraftId}
+          onNavigateHome={() => {
+            setEditingStudioDraftId(null);
+            setCurrentPath('/teacher');
+          }}
+          onRefreshData={loadSharedData}
+        />
+      )}
+
+      {currentUser.role === 'teacher' && currentPath === '/teacher/students' && (
+        <TeacherStudents
+          courses={courses}
+          teacherEmail={currentUser.email}
+          onNavigateHome={() => setCurrentPath('/teacher')}
         />
       )}
 
@@ -808,6 +888,7 @@ export const App: React.FC = () => {
           onBack={() => setCurrentPath('/teacher')}
           onSaveEvaluation={handleSaveEvaluation}
           onPublishAllGrades={handlePublishAllGrades}
+          onRefreshData={loadSharedData}
         />
       )}
 
@@ -824,7 +905,11 @@ export const App: React.FC = () => {
       )}
 
       {/* Admin Routes */}
-      {currentUser.role === 'admin' && (currentPath === '/admin' || currentPath.startsWith('/admin/')) && (
+      {currentUser.role === 'admin' && currentPath === '/admin/monitoring' && (
+        <AdminMonitoring onNavigateHome={() => setCurrentPath('/admin')} />
+      )}
+
+      {currentUser.role === 'admin' && currentPath !== '/admin/monitoring' && (currentPath === '/admin' || currentPath.startsWith('/admin/')) && (
         <AdminPanel
           auditLogs={auditLogs}
           users={users}
@@ -835,6 +920,7 @@ export const App: React.FC = () => {
           onInviteUser={handleInviteUser}
           onChangeUserRole={handleChangeUserRole}
           onToggleUserBan={handleToggleUserBan}
+          onBanUserStructured={handleBanUserStructured}
           onAddCourse={handleAddCourse}
           onUpdateCourse={handleUpdateCourse}
           onDeleteCourse={handleDeleteCourse}
@@ -856,8 +942,8 @@ export const App: React.FC = () => {
               currentUser.role === 'student'
                 ? '/student/courses'
                 : currentUser.role === 'teacher'
-                ? '/teacher'
-                : '/admin/courses'
+                  ? '/teacher'
+                  : '/admin/courses'
             )
           }
         />

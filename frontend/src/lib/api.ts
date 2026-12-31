@@ -56,13 +56,22 @@ async function request<T>(
 
   if (!response.ok) {
     let errorMsg = `Server error (${response.status})`;
+    let errJson: any = null;
     try {
-      const errJson = await response.json();
-      if (errJson && errJson.error) {
-        errorMsg = errJson.error;
+      errJson = await response.json();
+      if (errJson && (errJson.error || errJson.message)) {
+        errorMsg = errJson.message || errJson.error;
       }
     } catch {}
-    throw new Error(errorMsg);
+    const err: any = new Error(errorMsg);
+    if (errJson) {
+      err.data = errJson;
+      err.code = errJson.error;
+      err.category = errJson.category;
+      err.reason = errJson.reason;
+      err.bannedAt = errJson.bannedAt;
+    }
+    throw err;
   }
 
   return response.json() as Promise<T>;
@@ -327,6 +336,238 @@ export const api = {
   getDownloadUrl(filePathOrKey: string, filename?: string): string {
     const name = filename || 'document.pdf';
     return `${API_BASE}/files/download?path=${encodeURIComponent(filePathOrKey)}&name=${encodeURIComponent(name)}`;
+  },
+
+  // =========================================================================
+  // --- AI ASSIGNMENT STUDIO & REFERENCE MATERIALS ---
+  // =========================================================================
+  async getReferenceMaterials(courseId?: string): Promise<any[]> {
+    const q = courseId ? `?courseId=${encodeURIComponent(courseId)}` : '';
+    return request<any[]>(`/reference-materials${q}`);
+  },
+
+  async uploadReferenceMaterial(
+    file: File,
+    courseId?: string,
+    title?: string
+  ): Promise<any> {
+    const arrayBuffer = await file.arrayBuffer();
+    const base64 = btoa(
+      new Uint8Array(arrayBuffer).reduce((data, byte) => data + String.fromCharCode(byte), '')
+    );
+    return request<any>('/reference-materials/upload', {
+      method: 'POST',
+      body: JSON.stringify({
+        courseId,
+        title: title || file.name,
+        filename: file.name,
+        fileType: file.type || 'application/pdf',
+        fileBase64: base64,
+      }),
+    });
+  },
+
+  async deleteReferenceMaterial(id: string): Promise<void> {
+    await request(`/reference-materials/${id}`, { method: 'DELETE' });
+  },
+
+  async generateAssignment(params: {
+    courseId: string;
+    title?: string;
+    topic?: string;
+    targetClass?: string;
+    referenceMaterialIds: string[];
+    sectionCount?: number;
+    questionsPerSection?: number;
+    sectionsConfig?: any[];
+    bloomsTaxonomy?: string;
+    difficulty?: string;
+    deliveryMode?: 'interactive' | 'pdf';
+    timeLimitMinutes?: number;
+  }): Promise<any> {
+    return request<any>('/ai/generate-assignment', {
+      method: 'POST',
+      body: JSON.stringify(params),
+    });
+  },
+
+  async getStudentAssessmentResult(assignmentId: string): Promise<any> {
+    return request<any>(`/student/assessments/${assignmentId}/result`);
+  },
+
+  async regenerateQuestion(params: {
+    questionType: string;
+    topic?: string;
+    difficulty?: string;
+    referenceMaterialIds?: string[];
+  }): Promise<any> {
+    return request<any>('/ai/regenerate-question', {
+      method: 'POST',
+      body: JSON.stringify(params),
+    });
+  },
+
+  async refineAssignment(params: {
+    currentAssignment: any;
+    revisionInstructions: string;
+    courseId?: string;
+    targetClass?: string;
+    topic?: string;
+  }): Promise<any> {
+    return request<any>('/ai/refine-assignment', {
+      method: 'POST',
+      body: JSON.stringify(params),
+    });
+  },
+
+  async saveCanonicalAssignment(assignmentData: any): Promise<any> {
+    return request<any>('/assignments/builder', {
+      method: 'POST',
+      body: JSON.stringify(assignmentData),
+    });
+  },
+
+  async getCanonicalAssignment(id: string): Promise<any> {
+    return request<any>(`/assignments/${id}/builder`);
+  },
+
+  // AI Provider Keys & Dynamic Failover Pool
+  async getAiProviders(): Promise<Record<string, any>> {
+    return request<Record<string, any>>('/ai/providers');
+  },
+
+  async getAiAlertConfig(): Promise<{ recipientEmail: string }> {
+    return request<{ recipientEmail: string }>('/ai/alert-config');
+  },
+
+  async updateAiAlertConfig(recipientEmail: string): Promise<{ success: boolean; recipientEmail: string }> {
+    return request<{ success: boolean; recipientEmail: string }>('/ai/alert-config', {
+      method: 'POST',
+      body: JSON.stringify({ recipientEmail }),
+    });
+  },
+
+  async getAiKeys(): Promise<any[]> {
+    return request<any[]>('/ai/keys');
+  },
+
+  async addAiKey(data: {
+    provider: string;
+    apiKey: string;
+    label?: string;
+    priority?: number;
+    model?: string;
+    baseUrl?: string;
+  }): Promise<any> {
+    return request<any>('/ai/keys', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+
+  async reorderAiKeys(orderedIds: string[]): Promise<any> {
+    return request<any>('/ai/keys/reorder', {
+      method: 'POST',
+      body: JSON.stringify({ orderedIds }),
+    });
+  },
+
+  async revealAiKey(id: string): Promise<{ apiKey: string }> {
+    return request<{ apiKey: string }>(`/ai/keys/${id}/reveal`);
+  },
+
+  async deleteAiKey(id: string): Promise<void> {
+    await request(`/ai/keys/${id}`, { method: 'DELETE' });
+  },
+
+  async testAiKey(id: string): Promise<any> {
+    return request<any>(`/ai/keys/${id}/test`, { method: 'POST' });
+  },
+
+  async convertAssignmentMode(id: string, targetMode: 'pdf' | 'interactive'): Promise<void> {
+    await request(`/assignments/${id}/convert`, {
+      method: 'POST',
+      body: JSON.stringify({ targetMode }),
+    });
+  },
+
+  // =========================================================================
+  // --- STUDENT INTERACTIVE ASSESSMENT ---
+  // =========================================================================
+  async startAssessment(assignmentId: string): Promise<any> {
+    return request<any>('/assessments/start', {
+      method: 'POST',
+      body: JSON.stringify({ assignmentId }),
+    });
+  },
+
+  async saveAssessmentAnswer(
+    attemptId: string,
+    questionId: string,
+    studentAnswer: any,
+    isFlagged?: boolean,
+    timeRemainingSeconds?: number
+  ): Promise<void> {
+    await request(`/assessments/${attemptId}/save-answer`, {
+      method: 'POST',
+      body: JSON.stringify({ questionId, studentAnswer, isFlagged, timeRemainingSeconds }),
+    });
+  },
+
+  async submitAssessment(attemptId: string): Promise<any> {
+    return request<any>(`/assessments/${attemptId}/submit`, {
+      method: 'POST',
+    });
+  },
+
+  // =========================================================================
+  // --- TEACHER REVIEW & STUDENT DIRECTORY ---
+  // =========================================================================
+  async getTeacherAttempts(): Promise<any[]> {
+    return request<any[]>('/teacher/attempts');
+  },
+
+  async getTeacherAttemptDetail(attemptId: string): Promise<any> {
+    return request<any>(`/teacher/attempts/${attemptId}`);
+  },
+
+  async gradeTeacherAttempt(
+    attemptId: string,
+    answers: Array<{ questionId: string; manualMarks: number; feedback?: string }>,
+    publishGrade = false
+  ): Promise<void> {
+    await request(`/teacher/attempts/${attemptId}/grade`, {
+      method: 'POST',
+      body: JSON.stringify({ answers, publishGrade }),
+    });
+  },
+
+  async getTeacherStudents(): Promise<any[]> {
+    return request<any[]>('/teacher/students');
+  },
+
+  // =========================================================================
+  // --- ADMINISTRATOR STRUCTURED BANNING & MONITORING ---
+  // =========================================================================
+  async banUserStructured(
+    userId: string,
+    category: string,
+    reason: string
+  ): Promise<any> {
+    return request<any>(`/admin/users/${userId}/ban`, {
+      method: 'POST',
+      body: JSON.stringify({ category, reason }),
+    });
+  },
+
+  async unbanUser(userId: string): Promise<any> {
+    return request<any>(`/admin/users/${userId}/unban`, {
+      method: 'POST',
+    });
+  },
+
+  async getAdminMonitoring(): Promise<any> {
+    return request<any>('/admin/monitoring');
   },
 };
 

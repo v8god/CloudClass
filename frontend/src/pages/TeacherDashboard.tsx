@@ -15,6 +15,7 @@ import {
   Paperclip,
   FileText,
   Zap,
+  Sparkles,
 } from 'lucide-react';
 
 interface TeacherDashboardProps {
@@ -26,6 +27,7 @@ interface TeacherDashboardProps {
   onUpdateAssignment: (id: string, updates: Partial<MockAssignment>) => void;
   onDeleteAssignment: (id: string) => void;
   onOpenReview: (assignmentId: string) => void;
+  onOpenStudio?: (draftId?: string) => void;
 }
 
 export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
@@ -37,6 +39,7 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   onUpdateAssignment,
   onDeleteAssignment,
   onOpenReview,
+  onOpenStudio,
 }) => {
   // Only courses assigned to this faculty member (Rules.md course isolation)
   const assignedCourses = courses.filter((c) =>
@@ -93,6 +96,18 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
   };
 
   const handleEditDraft = (asg: MockAssignment) => {
+    // If draft was created via AI Studio / canonical builder or is interactive, route directly to AI Studio
+    const isAiStudioDraft =
+      (asg as any).deliveryMode === 'interactive' ||
+      (asg as any).has_assessment === 1 ||
+      Boolean((asg as any).courseworkType) ||
+      (asg as any).allowedTypes?.includes('interactive');
+
+    if (isAiStudioDraft && onOpenStudio) {
+      onOpenStudio(asg.id);
+      return;
+    }
+
     setEditingDraftId(asg.id);
     setCourseCode(asg.courseCode);
     setCourseTitle(asg.courseTitle);
@@ -213,14 +228,26 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
 
         {/* Action Button: switches between Create Assignment (primary) and Cancel Creation (Red Ban) */}
         {!isCreating ? (
-          <Button
-            variant="primary"
-            leftIcon={<Plus className="w-4 h-4" />}
-            onClick={handleOpenCreate}
-            className="shadow-md"
-          >
-            Create Assignment
-          </Button>
+          <div className="flex items-center gap-2">
+            {onOpenStudio && (
+              <Button
+                variant="secondary"
+                leftIcon={<Sparkles className="w-4 h-4 text-signal" />}
+                onClick={() => onOpenStudio()}
+                className="shadow-sm border-signal/40 hover:border-signal text-text-primary"
+              >
+                AI Studio
+              </Button>
+            )}
+            <Button
+              variant="primary"
+              leftIcon={<Plus className="w-4 h-4" />}
+              onClick={handleOpenCreate}
+              className="shadow-md"
+            >
+              Create Assignment
+            </Button>
+          </div>
         ) : (
           <button
             type="button"
@@ -562,10 +589,22 @@ export const TeacherDashboard: React.FC<TeacherDashboardProps> = ({
                           <Button
                             variant="secondary"
                             size="sm"
-                            leftIcon={<Edit3 className="w-3.5 h-3.5" />}
+                            leftIcon={
+                              (assignment as any).deliveryMode === 'interactive' ||
+                              (assignment as any).has_assessment === 1 ||
+                              Boolean((assignment as any).courseworkType) ? (
+                                <Sparkles className="w-3.5 h-3.5 text-signal" />
+                              ) : (
+                                <Edit3 className="w-3.5 h-3.5" />
+                              )
+                            }
                             onClick={() => handleEditDraft(assignment)}
                           >
-                            Edit Draft
+                            {(assignment as any).deliveryMode === 'interactive' ||
+                            (assignment as any).has_assessment === 1 ||
+                            Boolean((assignment as any).courseworkType)
+                              ? 'Edit in AI Studio'
+                              : 'Edit Draft'}
                           </Button>
                           <button
                             onClick={() => onDeleteAssignment(assignment.id)}

@@ -9,6 +9,12 @@ interface SignInProps {
 
 type RoleEntryChoice = 'all' | 'student' | 'teacher' | 'admin';
 
+interface BannedInfo {
+  category: string;
+  reason: string;
+  bannedAt: string;
+}
+
 export const SignIn: React.FC<SignInProps> = ({ onSuccess }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -18,6 +24,7 @@ export const SignIn: React.FC<SignInProps> = ({ onSuccess }) => {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [resetMessage, setResetMessage] = useState<string | null>(null);
   const [isResetMode, setIsResetMode] = useState(false);
+  const [bannedInfo, setBannedInfo] = useState<BannedInfo | null>(null);
 
   const handleEntrySelect = (choice: RoleEntryChoice) => {
     setSelectedEntry(choice);
@@ -58,8 +65,20 @@ export const SignIn: React.FC<SignInProps> = ({ onSuccess }) => {
         // The authoritative role is strictly determined from the account record
         onSuccess(session.user);
       }
-    } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Authentication failed');
+    } catch (err: any) {
+      if (err?.code === 'ACCOUNT_BANNED' || err?.data?.error === 'ACCOUNT_BANNED') {
+        const cat = err?.category || err?.data?.category || 'policy_violation';
+        const reas = err?.reason || err?.data?.reason || err.message;
+        const bAt = err?.bannedAt || err?.data?.bannedAt || new Date().toISOString();
+        setBannedInfo({
+          category: cat,
+          reason: reas,
+          bannedAt: bAt,
+        });
+        setErrorMessage(null);
+      } else {
+        setErrorMessage(err instanceof Error ? err.message : 'Authentication failed');
+      }
     } finally {
       setIsLoading(false);
     }
@@ -291,6 +310,65 @@ export const SignIn: React.FC<SignInProps> = ({ onSuccess }) => {
           </form>
         </div>
       </div>
+
+      {/* Structured Account Banned Notice Modal */}
+      {bannedInfo && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-lg bg-surface-solid dark:bg-[#1B2C23] border border-danger/40 rounded-xl shadow-2xl p-6 sm:p-8 space-y-5 text-left animate-in fade-in zoom-in-95 duration-200">
+            <div className="flex items-start gap-4">
+              <div className="w-12 h-12 rounded-full bg-danger-tint border border-danger/30 flex items-center justify-center shrink-0">
+                <AlertCircle className="w-6 h-6 text-danger" />
+              </div>
+              <div className="space-y-1">
+                <h3 className="font-serif font-bold text-xl text-text-primary">
+                  Account Access Suspended
+                </h3>
+                <p className="text-xs text-text-muted">
+                  Official administrative directive by CloudClass Security
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-3 p-4 rounded-lg bg-surface border border-border/80 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="text-text-muted font-mono uppercase text-[10px]">Violation Category</span>
+                <span className="px-2 py-0.5 rounded-full font-mono font-semibold bg-danger-tint text-danger uppercase text-[10px]">
+                  {bannedInfo.category.replace('_', ' ')}
+                </span>
+              </div>
+
+              <div>
+                <span className="text-text-muted font-mono uppercase text-[10px] block mb-1">Administrative Reason</span>
+                <p className="text-text-primary font-medium bg-bg p-2.5 rounded border border-border/60">
+                  {bannedInfo.reason}
+                </p>
+              </div>
+
+              <div className="flex items-center justify-between pt-1 text-[11px] text-text-muted font-mono">
+                <span>Effective Since:</span>
+                <span>{new Date(bannedInfo.bannedAt).toLocaleString()}</span>
+              </div>
+            </div>
+
+            <p className="text-xs text-text-secondary leading-relaxed">
+              In accordance with institutional academic integrity policies, all active sessions and submission capabilities for this account have been revoked. If you believe this action was made in error or wish to request an institutional review, please contact the Academic Registry at <span className="font-mono text-signal">registry@cloudclass.edu</span>.
+            </p>
+
+            <div className="flex justify-end pt-2">
+              <Button
+                variant="secondary"
+                onClick={() => setBannedInfo(null)}
+              >
+                Acknowledge & Close
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -26,6 +26,10 @@ export interface MockAssignment {
   status: 'draft' | 'published' | 'scheduled' | 'closed';
   publishedAt: string | null;
   publishAt?: string | null; // For scheduled publishing at specific date/time
+  deliveryMode?: 'pdf' | 'interactive';
+  courseworkType?: 'assignment' | 'exam';
+  timeLimitMinutes?: number;
+  isTimed?: boolean;
   teacherId: string;
   teacherName: string;
   attachments?: AttachmentFile[];

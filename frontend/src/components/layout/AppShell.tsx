@@ -34,14 +34,14 @@ export type ActiveRole = 'student' | 'teacher' | 'admin';
 export interface WallpaperConfig {
   mode: 'celestial' | 'custom' | 'none';
   blur: number; // 0 to 24 px
-  glassOpacity: number; // 10 to 95 %
+  glassOpacity: number; // 15 to 92 %
   customUrl?: string;
 }
 
 const DEFAULT_WALLPAPER_CONFIG: WallpaperConfig = {
   mode: 'celestial',
-  blur: 8,
-  glassOpacity: 65,
+  blur: 3,
+  glassOpacity: 28,
   customUrl: '',
 };
 
@@ -1089,7 +1089,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                         />
                         <div className="flex justify-between text-[10px] text-text-muted font-mono">
                           <span>0px (Crisp)</span>
-                          <span>8px (Default Glass)</span>
+                          <span>3px (Default Glass)</span>
                           <span>24px (Deep Frosted)</span>
                         </div>
                       </div>

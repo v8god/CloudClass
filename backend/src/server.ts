@@ -2653,7 +2653,8 @@ export function startServer(): void {
     console.log('========================================================');
     console.log(`CloudClass Shared Backend & Web Server Active`);
     console.log(`Port: ${PORT}`);
-    console.log(`Store: ${process.env.DATABASE_URL ? 'Cloud PostgreSQL / Supabase' : 'SQLite 3 (Local Shared Store)'}`);
+    console.log('Store: SQLite 3 (Local Shared Store)');
+    if (process.env.DATABASE_URL) console.warn('DATABASE_URL is not used by this SQLite server; Supabase integration is not enabled.');
     console.log('========================================================');
     console.log(`➜ Local:    http://localhost:${PORT}`);
     const ips = getLocalIpAddresses();

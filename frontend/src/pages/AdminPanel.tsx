@@ -7,6 +7,7 @@ import {
 } from '../lib/mockData.js';
 import { Button } from '../components/ui/Button.js';
 import { triggerBrowserDownload } from '../lib/blobStorage.js';
+import { AdminAiKeysManager } from '../components/domain/AdminAiKeysManager.js';
 import {
   Users,
   BookOpen,
@@ -26,7 +27,7 @@ import {
 } from 'lucide-react';
 import { clsx } from 'clsx';
 
-export type AdminTab = 'audit' | 'users' | 'courses' | 'documents';
+export type AdminTab = 'audit' | 'users' | 'courses' | 'documents' | 'keys';
 
 interface AdminPanelProps {
   auditLogs: MockAuditEntry[];
@@ -38,6 +39,7 @@ interface AdminPanelProps {
   onInviteUser: (userData: Omit<MockUserRecord, 'id' | 'joinedAt'>) => void;
   onChangeUserRole: (userId: string, newRole: 'student' | 'teacher' | 'admin') => void;
   onToggleUserBan: (userId: string) => void;
+  onBanUserStructured?: (userId: string, category: string, reason: string) => void;
   onAddCourse: (course: MockCourse) => void;
   onUpdateCourse?: (courseCode: string, updates: Partial<MockCourse>) => void;
   onDeleteCourse?: (courseCode: string) => void;
@@ -68,6 +70,7 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   onInviteUser,
   onChangeUserRole,
   onToggleUserBan,
+  onBanUserStructured,
   onAddCourse,
   onUpdateCourse,
   onDeleteCourse,
@@ -77,6 +80,11 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
   const activeTab = currentTab;
 
   const [actionFilter, setActionFilter] = useState<string>('all');
+
+  // Structured Account Banning Modal State
+  const [banningUser, setBanningUser] = useState<MockUserRecord | null>(null);
+  const [banCategory, setBanCategory] = useState<string>('policy_violation');
+  const [banReason, setBanReason] = useState<string>('');
 
   // Modals state
   const [isInviteModalOpen, setIsInviteModalOpen] = useState(false);
@@ -426,8 +434,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           u.role === 'admin'
                             ? 'bg-danger/10 text-danger border-danger/30'
                             : u.role === 'teacher'
-                            ? 'bg-forest/10 text-forest dark:bg-lavender/15 dark:text-lavender border-forest/30'
-                            : 'bg-lavender/15 text-signal border-lavender/30'
+                              ? 'bg-forest/10 text-forest dark:bg-lavender/15 dark:text-lavender border-forest/30'
+                              : 'bg-lavender/15 text-signal border-lavender/30'
                         )}
                       >
                         <option value="student">Student</option>
@@ -438,7 +446,15 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
 
                     {/* Ban / Unban Toggle */}
                     <button
-                      onClick={() => onToggleUserBan(u.id)}
+                      onClick={() => {
+                        if (isBanned) {
+                          onToggleUserBan(u.id);
+                        } else {
+                          setBanningUser(u);
+                          setBanCategory('policy_violation');
+                          setBanReason('');
+                        }
+                      }}
                       className={clsx(
                         'px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1 transition-colors border',
                         isBanned
@@ -597,8 +613,8 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                           doc.category === 'submission'
                             ? 'bg-signal/15 text-signal'
                             : doc.category === 'assignment_brief'
-                            ? 'bg-forest/15 text-forest dark:text-lavender'
-                            : 'bg-sage/25 text-text-primary'
+                              ? 'bg-forest/15 text-forest dark:text-lavender'
+                              : 'bg-sage/25 text-text-primary'
                         )}
                       >
                         {doc.category.replace('_', ' ')}
@@ -635,6 +651,13 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
               </tbody>
             </table>
           </div>
+        </section>
+      )}
+
+      {/* 5. AI Provider Pool & API Keys Management */}
+      {activeTab === 'keys' && (
+        <section className="animate-seal-card">
+          <AdminAiKeysManager />
         </section>
       )}
 
@@ -1261,6 +1284,108 @@ export const AdminPanel: React.FC<AdminPanelProps> = ({
                 onClick={handleSaveEnrollments}
               >
                 Save Enrollments ({tempEnrolledStudentIds.length})
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Structured Account Banning Modal (Phase 8.1) */}
+      {banningUser && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-lg bg-surface-solid dark:bg-[#1B2C23] border border-danger/40 rounded-2xl shadow-2xl p-6 sm:p-8 space-y-5 text-left">
+            <div className="flex items-start gap-3.5 pb-3 border-b border-border">
+              <div className="w-11 h-11 rounded-xl bg-danger-tint border border-danger/30 flex items-center justify-center text-danger shrink-0">
+                <Shield className="w-6 h-6" />
+              </div>
+              <div>
+                <h3 className="font-serif font-bold text-lg text-text-primary">
+                  Structured Account Banning
+                </h3>
+                <p className="text-xs text-text-muted">
+                  Issuing institutional sanction against <strong className="text-text-primary">{banningUser.fullName}</strong> ({banningUser.email})
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-4 text-xs">
+              <div className="space-y-2">
+                <label className="font-semibold text-text-primary block">
+                  Select Violation Category:
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {[
+                    { id: 'policy_violation', label: 'Violation of institutional policies' },
+                    { id: 'academic_misconduct', label: 'Academic misconduct' },
+                    { id: 'platform_misuse', label: 'Misuse of the platform' },
+                    { id: 'suspicious_activity', label: 'Suspicious account activity' },
+                    { id: 'repeated_violations', label: 'Repeated violations' },
+                    { id: 'other', label: 'Other (Custom explanation)' },
+                  ].map((cat) => (
+                    <div
+                      key={cat.id}
+                      onClick={() => setBanCategory(cat.id)}
+                      className={clsx(
+                        'p-2.5 rounded-lg border cursor-pointer transition-colors flex items-center gap-2',
+                        banCategory === cat.id
+                          ? 'bg-danger-tint border-danger/40 text-danger font-semibold'
+                          : 'bg-surface border-border text-text-secondary hover:bg-surface/80'
+                      )}
+                    >
+                      <input
+                        type="radio"
+                        checked={banCategory === cat.id}
+                        onChange={() => setBanCategory(cat.id)}
+                        className="text-danger"
+                      />
+                      <span className="text-[11px] leading-tight">{cat.label}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="font-semibold text-text-primary block">
+                  Detailed Administrative Reason & Context:
+                </label>
+                <textarea
+                  rows={3}
+                  value={banReason}
+                  onChange={(e) => setBanReason(e.target.value)}
+                  placeholder="e.g. Academic misconduct: Unauthorized collaboration on Exam 2..."
+                  className="w-full text-xs p-3 rounded-xl bg-surface border border-border text-text-primary outline-none focus:ring-2 focus:ring-danger/40 resize-none font-sans"
+                />
+              </div>
+
+              <div className="p-3 rounded-xl bg-danger-tint/50 border border-danger/20 text-[11px] text-danger space-y-1 leading-relaxed">
+                <p className="font-bold">Security Immediate Effect:</p>
+                <p>
+                  All active user sessions will be invalidated immediately. The user will be barred from login and shown this official reason with registry appeal directives.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <Button variant="secondary" onClick={() => setBanningUser(null)}>
+                Cancel
+              </Button>
+              <Button
+                variant="danger"
+                onClick={() => {
+                  const reason = banReason.trim() || 'Institutional policy sanction issued by administrator.';
+                  if (onBanUserStructured) {
+                    onBanUserStructured(banningUser.id, banCategory, reason);
+                  } else {
+                    onToggleUserBan(banningUser.id);
+                  }
+                  setBanningUser(null);
+                }}
+              >
+                Confirm Account Ban
               </Button>
             </div>
           </div>
